@@ -1,3 +1,4 @@
+import { icon, themeControl } from "./interface.js";
 import { mountAccess } from "./access-view.js";
 import { drawBoard, setupDrag } from "./editor.js";
 import { materialKey, DEFAULT_SHEET, pieceShapes } from "./domain.js";
@@ -152,7 +153,7 @@ function shell(content, title, subtitle = "") {
     ...(state.user.role === "admin" ? [["equipe", "Equipe"]] : []),
     ["conta", "Minha conta"],
   ];
-  app.innerHTML = `<div class="shell"><aside class="sidebar"><div class="logo"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></div><small>${esc(state.user.company)}<br>Planejamento de corte · mm</small><nav>${links.map(([id, label]) => `<button data-nav="${id}" class="${state.view === id ? "active" : ""}">${label}</button>`).join("")}</nav><div class="bottom"><small>${esc(state.user.name)}<br>${esc(state.user.role)}</small><p><button id="logout">Sair da conta</button></p></div></aside><main class="main"><header class="topbar"><div><div class="eyebrow">${esc(state.user.company)}</div><h1>${esc(title)}</h1>${subtitle ? `<p class="muted">${esc(subtitle)}</p>` : ""}</div><span class="tag">Pontual · Corte</span></header>${content}</main></div>`;
+  app.innerHTML = `<div class="shell"><aside class="sidebar"><div class="logo"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></div><small>${esc(state.user.company)}<br>Planejamento de corte · mm</small><nav>${links.map(([id, label]) => `<button data-nav="${id}" class="${state.view === id ? "active" : ""}">${icon(id)}<span>${label}</span></button>`).join("")}</nav><div class="bottom"><small>${esc(state.user.name)}<br>${esc(state.user.role)}</small><p><button id="logout">Sair da conta</button></p></div></aside><main class="main"><header class="topbar"><div><div class="eyebrow">${esc(state.user.company)}</div><h1>${esc(title)}</h1>${subtitle ? `<p class="muted">${esc(subtitle)}</p>` : ""}</div><div class="topbar-actions"><span class="tag">Pontual · Corte</span>${themeControl()}</div></header>${content}</main></div>`;
   document
     .querySelectorAll("[data-nav]")
     .forEach(
@@ -203,7 +204,7 @@ async function navigate(view) {
 }
 function renderProjects() {
   shell(
-    `<div class="stats"><div class="stat"><span class="muted">Projetos</span><strong>${state.projects.length}</strong></div><div class="stat"><span class="muted">Materiais cadastrados</span><strong>${state.materials.length}</strong></div><div class="stat"><span class="muted">Sobras disponíveis</span><strong>${state.scraps.filter((s) => s.status === "disponivel").length}</strong></div></div><section class="card"><div class="row between"><h2>Seus projetos</h2>${editable() ? '<button class="primary" id="new-project">+ Novo projeto</button>' : ""}</div><label>Buscar projeto<input id="search-project" placeholder="Nome, cliente ou pedido"></label><div class="table-wrap"><table><thead><tr><th>Projeto</th><th>Cliente / pedido</th><th>Atualizado</th><th></th></tr></thead><tbody id="project-rows"></tbody></table></div></section><div class="notice">O arquivo para a máquina Titanium ainda depende de integração e validação com um .lote real. Aqui você prepara e revisa o plano.</div>`,
+    `<div class="stats"><div class="stat"><span class="stat-mark">${icon("projetos")}</span><span class="muted">Projetos</span><strong>${state.projects.length}</strong></div><div class="stat"><span class="stat-mark">${icon("materiais")}</span><span class="muted">Materiais cadastrados</span><strong>${state.materials.length}</strong></div><div class="stat"><span class="stat-mark">${icon("retalhos")}</span><span class="muted">Sobras disponíveis</span><strong>${state.scraps.filter((s) => s.status === "disponivel").length}</strong></div></div><section class="card"><div class="row between"><h2>Seus projetos</h2>${editable() ? '<button class="primary" id="new-project">+ Novo projeto</button>' : ""}</div><label>Buscar projeto<input id="search-project" placeholder="Nome, cliente ou pedido"></label><div class="table-wrap"><table><thead><tr><th>Projeto</th><th>Cliente / pedido</th><th>Atualizado</th><th></th></tr></thead><tbody id="project-rows"></tbody></table></div></section><div class="notice">O arquivo para a máquina Titanium ainda depende de integração e validação com um .lote real. Aqui você prepara e revisa o plano.</div>`,
     "Projetos",
     "Importe as peças, planeje as chapas e acompanhe as versões.",
   );

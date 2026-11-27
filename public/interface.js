@@ -1,0 +1,17 @@
+const paths = {
+  projetos:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4m8-4v4M3 10h18m-13 4h3m3 0h2m-8 3h3"/>',
+  materiais:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h18M10 10v11"/>',
+  retalhos:'<path d="M3 4h11v7h7v10H3zM14 4l7 7M3 15h9m0-4v10"/>',
+  maquina:'<path d="M4 7h16M4 17h16M8 3v8m8 2v8"/><circle cx="8" cy="7" r="2"/><circle cx="16" cy="17" r="2"/>',
+  equipe:'<circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3m2-16a3 3 0 0 1 0 6m4 10v-3a6 6 0 0 0-3-5"/>',
+  conta:'<circle cx="12" cy="8" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/>',
+  moon:'<path d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/>',
+};
+export function icon(name) {
+  return `<svg class="ui-icon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.projetos}</svg>`;
+}
+export function themeControl() {
+  const dark=window.document.documentElement.dataset.theme === "dark";
+  return `<button type="button" class="theme-toggle" data-theme-toggle aria-label="Ativar modo ${dark?'claro':'escuro'}" aria-pressed="${dark}"><span class="theme-to-dark">${icon('moon')}<span>Escuro</span></span><span class="theme-to-light">${icon('sun')}<span>Claro</span></span></button>`;
+}

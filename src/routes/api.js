@@ -42,7 +42,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
   }
   const access = accessRoutes(app, store, {secureCookie, appOrigin, providers, loginSession, registrationRestricted: !installationCompanyId && Boolean(registrationToken), installationCompanyId, installationName});
   app.post("/api/auth/register", async (req, res) => {
-    ensure(!installationCompanyId, "O acesso à Pontual é cadastrado pelo administrador na tela Equipe.", 403);
+    ensure(!installationCompanyId, `O acesso à ${installationName} é cadastrado pelo administrador na tela Equipe.`, 403);
     ensure(!registrationToken || req.body.convite === registrationToken, "Informe o código de convite da instalação.", 403);
     v.accessFields(req.body, ["nome", "empresa", "email", "senha", "confirmar", "telefone", "termos"], true);
     const body = v.object(req.body),

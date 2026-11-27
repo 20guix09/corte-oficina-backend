@@ -25,6 +25,6 @@ O login Google e a recuperação por e-mail continuam opcionais e dependem de co
 
 ## Escopo desta atualização
 
-Backend, configuração de publicação e remoção funcional do link de criar empresa. A logo original e a paleta Pontual já compõem a base visual: dourado oliva, grafite e superfícies claras, com ações em dourado escuro para legibilidade. As cores das peças e cortes do desenho técnico permanecem preservadas. O redesenho completo aguarda a referência de layout.
+Backend, configuração de publicação e remoção funcional do link de criar empresa. A logo original e a paleta Pontual já compõem a base visual: dourado oliva, grafite e superfícies claras, com ações em dourado escuro para legibilidade. As cores das peças e cortes do desenho técnico permanecem preservadas. O layout segue a referência enviada: navegação lateral, indicadores e tabelas com espaçamento. O botão Claro/Escuro aparece na entrada e no cabeçalho; a preferência é salva apenas neste navegador. O modo claro é o padrão inicial. Rolagem, modais, formulários e foco acompanham o tema, sem alterar as cores técnicas do plano nem a impressão.
 
 O núcleo genérico usado pelos testes continua disponível através de `createSystem` sem ID fixo e do modo local de desenvolvimento. O servidor de produção exige a instalação exclusiva e não pode usar esse modo genérico.

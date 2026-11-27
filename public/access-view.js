@@ -1,5 +1,6 @@
 import { accessFieldError } from "./access-rules.js";
 import { escapeHtml as esc } from "./report.js";
+import { themeControl } from "./interface.js";
 
 const eye = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
 const terms = '<a href="/informacoes.html#termos" target="_blank" rel="noopener">Termos de uso</a> e <a href="/informacoes.html#privacidade" target="_blank" rel="noopener">Política de privacidade</a>';
@@ -40,7 +41,7 @@ export async function mountAccess(root, api, boot) {
       <div class="hero-body"><h1>Cada peça no lugar.<br> Cada chapa bem aproveitada.</h1><p>Planeje o corte, ajuste as peças e encontre espaço para o próximo pedido.</p>
       <div class="sample-panel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <a class="demo-link" href="/exemplo-editor.html?projeto=promob">Explorar projeto de demonstração <span aria-hidden="true">↗</span></a></div>
-      </section><section class="auth-box" aria-labelledby="access-title"><form id="auth-form" novalidate>
+      </section><section class="auth-box" aria-labelledby="access-title"><div class="access-theme">${themeControl()}</div><form id="auth-form" novalidate>
       <header><h2 id="access-title">${title}</h2><p class="muted">${linking ? (login ? "Confirme sua senha uma vez para vincular sua conta Google." : "Confirme os dados da oficina e defina uma senha alternativa.") : sub}</p></header>
       ${notice ? `<p class="access-notice" role="status">${esc(notice)}</p>` : ""}
       ${signup ? input("empresa","Nome da empresa","text","organization","required maxlength=120") + input("nome","Seu nome","text","name","required maxlength=120") + input("telefone","WhatsApp ou telefone (opcional)","tel","tel-national",'inputmode="tel" placeholder="(11) 99999-9999"') : ""}
