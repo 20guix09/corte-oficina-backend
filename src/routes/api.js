@@ -26,9 +26,13 @@ import { renderLabelsPdf } from "../services/labels.js";
 import { parseTitanium, compareTitanium } from "../services/titanium.js";
 import { validatePlan, analyzeMaterials } from "../engine.js";
 
-export function registerApi(app, store, { secureCookie, appOrigin, providers, registrationToken = "" }) {
+export function registerApi(app, store, { secureCookie, appOrigin, providers, registrationToken = "", installationCompanyId = "", installationName = "Pontual" }) {
   app = transactionalRoutes(app, store);
   async function loginSession(res, userId, remember = false) {
+    if (installationCompanyId) {
+      const person = await store.accounts.findById(userId);
+      ensure(person?.company_id === installationCompanyId, "E-mail ou senha incorretos.", 401);
+    }
     const seconds = remember === true ? 30 * 86400 : 28800;
     const token = randomBytes(32).toString("hex");
     (await store.accounts.clearExpired(Date.now()));
@@ -36,8 +40,9 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
     res.append("Set-Cookie", sessionCookie(token, secureCookie, seconds));
     return token;
   }
-  const access = accessRoutes(app, store, {secureCookie, appOrigin, providers, loginSession, registrationRestricted: Boolean(registrationToken)});
+  const access = accessRoutes(app, store, {secureCookie, appOrigin, providers, loginSession, registrationRestricted: !installationCompanyId && Boolean(registrationToken), installationCompanyId, installationName});
   app.post("/api/auth/register", async (req, res) => {
+    ensure(!installationCompanyId, "O acesso à Pontual é cadastrado pelo administrador na tela Equipe.", 403);
     ensure(!registrationToken || req.body.convite === registrationToken, "Informe o código de convite da instalação.", 403);
     v.accessFields(req.body, ["nome", "empresa", "email", "senha", "confirmar", "telefone", "termos"], true);
     const body = v.object(req.body),
@@ -96,7 +101,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
     res.json({ mensagem: "Sessão iniciada." });
   });
   app.use("/api", async (req, res, next) => {
-    const auth = (await authenticate(store, req));
+    const auth = (await authenticate(store, req, installationCompanyId));
     req.user = auth.user;
     req.sessionToken = auth.token;
     next();
@@ -456,7 +461,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
     const body = v.object(req.body),
       address = email(body.email);
     ensure(
-      ["planejador", "operador"].includes(body.perfil),
+      ["admin", "planejador", "operador"].includes(body.perfil),
       "Perfil inválido.",
     );
     const password = await hashPassword(body.senha);

@@ -1,3 +1,7 @@
+# Corte Oficina — Pontual
+
+A versão 1.6.1 é uma instalação exclusiva da Pontual: login por e-mail e senha, cadastro de equipe pela administração e criação pública de empresas bloqueada. Preserva a conta e os dados existentes. Veja [Instalação Pontual](docs/INSTALACAO-PONTUAL.md). A identidade visual será ajustada em uma próxima etapa.
+
 # Corte Oficina 1.6.0 - piloto funcional
 
 Consulte o [guia de login, recuperação por e-mail e Google](docs/ACESSO.md).

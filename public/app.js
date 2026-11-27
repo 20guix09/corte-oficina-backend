@@ -152,7 +152,7 @@ function shell(content, title, subtitle = "") {
     ...(state.user.role === "admin" ? [["equipe", "Equipe"]] : []),
     ["conta", "Minha conta"],
   ];
-  app.innerHTML = `<div class="shell"><aside class="sidebar"><div class="logo"><span class="mark"></span>Corte Oficina</div><small>${esc(state.user.company)}<br>Versão piloto · mm</small><nav>${links.map(([id, label]) => `<button data-nav="${id}" class="${state.view === id ? "active" : ""}">${label}</button>`).join("")}</nav><div class="bottom"><small>${esc(state.user.name)}<br>${esc(state.user.role)}</small><p><button id="logout">Sair da conta</button></p></div></aside><main class="main"><header class="topbar"><div><div class="eyebrow">${esc(state.user.company)}</div><h1>${esc(title)}</h1>${subtitle ? `<p class="muted">${esc(subtitle)}</p>` : ""}</div><span class="tag">Piloto</span></header>${content}</main></div>`;
+  app.innerHTML = `<div class="shell"><aside class="sidebar"><div class="logo"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></div><small>${esc(state.user.company)}<br>Planejamento de corte · mm</small><nav>${links.map(([id, label]) => `<button data-nav="${id}" class="${state.view === id ? "active" : ""}">${label}</button>`).join("")}</nav><div class="bottom"><small>${esc(state.user.name)}<br>${esc(state.user.role)}</small><p><button id="logout">Sair da conta</button></p></div></aside><main class="main"><header class="topbar"><div><div class="eyebrow">${esc(state.user.company)}</div><h1>${esc(title)}</h1>${subtitle ? `<p class="muted">${esc(subtitle)}</p>` : ""}</div><span class="tag">Pontual · Corte</span></header>${content}</main></div>`;
   document
     .querySelectorAll("[data-nav]")
     .forEach(
@@ -609,6 +609,7 @@ async function renderTeam() {
         [
           ["planejador", "Planejador"],
           ["operador", "Operador"],
+          ["admin", "Administrador"],
         ],
         "planejador",
       )}</div><p class="muted">Entregue a senha à pessoa diretamente. Ela poderá alterá-la na conta.</p>`,

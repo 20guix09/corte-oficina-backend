@@ -6,13 +6,14 @@ import { openPostgresStore, postgresConfig } from "../src/postgres.js";
 import { createSystem } from "../src/app.js";
 import { openStore } from "../src/db.js";
 import { migrateSqlite } from "../scripts/migrate-sqlite.mjs";
+import { hashPassword, tokenHash } from "../src/auth.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // PostgreSQL real em WebAssembly. O pool abaixo serializa as conexões da
 // instância embarcada, sem substituir consultas ou resultados por mocks.
-async function setup(t) {
+async function setup(t, options = {}) {
   const db = new PGlite();
   await db.exec("CREATE ROLE anon; CREATE ROLE authenticated;");
   for (const file of (await readdir(new URL("../supabase/migrations/",import.meta.url))).filter(f=>f.endsWith(".sql")).sort())
@@ -34,7 +35,7 @@ async function setup(t) {
     async end() {},
   };
   const store = await openPostgresStore("", {pool});
-  const system = createSystem({store});
+  const system = createSystem({store,...options});
   const server = system.app.listen(0,"127.0.0.1");
   await new Promise(done=>server.once("listening",done));
   const base = "http://127.0.0.1:"+server.address().port;
@@ -51,6 +52,27 @@ async function setup(t) {
   return {store,pool,client};
 }
 const signup = email => ({nome:"Pessoa",empresa:"Oficina",email,senha:"senha-exemplo-123",confirmar:"senha-exemplo-123",termos:true});
+
+test("PostgreSQL restringe a instalação Pontual e mantém os dados da conta existente",async t=>{
+  const {store,client}=await setup(t,{installationCompanyId:"pontual",installationName:"Pontual"});
+  const password=await hashPassword("senha-exemplo-123");
+  await store.accounts.createCompany("pontual","Pontual");
+  await store.accounts.createUser("admin","pontual","Admin","admin@example.test",password,"admin");
+  await store.accounts.createCompany("outra","Outra");
+  await store.accounts.createUser("foreign","outra","Pessoa","foreign@example.test",password,"admin");
+  await store.accounts.addSession(tokenHash("antiga"),"foreign",Date.now()+60000);
+  const project=await store.create("pontual","project",{nome:"Preservado"});
+  const a=client(),b=client();
+  assert.equal((await a("/api/auth/options")).body.registrationEnabled,false);
+  assert.equal((await b("/api/auth/register","POST",signup("novo@example.test"))).status,403);
+  assert.equal((await b("/api/auth/login","POST",signup("foreign@example.test"))).status,401);
+  assert.equal((await a("/api/auth/login","POST",signup("admin@example.test"))).status,200);
+  assert.equal((await a("/api/projetos/"+project.id)).body.dados.nome,"Preservado");
+  assert.equal((await a("/api/equipe","POST",{nome:"Planejador",email:"p@example.test",senha:"senha-exemplo-123",perfil:"planejador",company_id:"outra"})).status,201);
+  assert.equal((await store.accounts.findByEmail("p@example.test")).company_id,"pontual");
+  await store.db.prepare("INSERT INTO recovery VALUES (?,?,?)").run("foreign",tokenHash("f".repeat(43)),Date.now()+60000);
+  assert.equal((await a("/api/auth/reset","POST",{token:"f".repeat(43),senha:"nova-senha-123",confirmar:"nova-senha-123"})).status,400);
+});
 
 test("PostgreSQL executa login, XML, otimização, relatórios, aprovação e produção com isolamento",async t=>{
   const {client,store,pool}=await setup(t),a=client(),b=client();

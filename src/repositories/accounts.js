@@ -1,6 +1,7 @@
 // Acesso a empresas, pessoas e sessões. Nenhuma regra HTTP nesta camada.
 export function createAccountRepository(db) {
   return {
+    findById: (id) => db.prepare("SELECT * FROM users WHERE id=?").get(id),
     findByEmail: (email) =>
       db.prepare("SELECT * FROM users WHERE email=?").get(email),
     createCompany: (id, name) =>

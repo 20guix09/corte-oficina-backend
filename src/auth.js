@@ -32,7 +32,7 @@ export async function checkPassword(value, encoded) {
 export function sessionCookie(token, secure = false, seconds = 28800) {
   return `session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${token ? seconds : 0}${secure ? "; Secure" : ""}`;
 }
-export async function authenticate(store, req) {
+export async function authenticate(store, req, installationCompanyId = "") {
   const cookie = req.headers.cookie
     ?.split(";")
     .map((x) => x.trim())
@@ -44,5 +44,7 @@ export async function authenticate(store, req) {
   ensure(token, "Entre na sua conta.", 401);
   const user = (await store.accounts.findSession(tokenHash(token), Date.now()));
   ensure(user, "Sessão expirada. Entre novamente.", 401);
+  ensure(!installationCompanyId || user.company_id === installationCompanyId,
+    "Sessão indisponível nesta instalação. Entre novamente.", 401);
   return { user, token };
 }

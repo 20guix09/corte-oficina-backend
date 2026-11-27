@@ -8,7 +8,7 @@ function input(name, title, type, auto, options = "") {
   return `<div class="access-field"><label for="f-${name}">${title}</label><div class="input-line"><input id="f-${name}" name="${name}" type="${type}" autocomplete="${auto}" aria-describedby="msg-${name}" ${options}>${secret ? `<button type="button" class="eye" data-eye="${name}" aria-label="Mostrar ${title.toLowerCase()}" aria-pressed="false">${eye}</button>` : ""}</div><small id="msg-${name}" class="field-message"></small></div>`;
 }
 const views = {
-  login:["Entrar na oficina", "Acesse os projetos e o estoque da sua empresa.", "Entrar", "Entrando…"],
+  login:["Entrar na Pontual", "Acesse os projetos, planos de corte e sobras da oficina.", "Entrar", "Entrando…"],
   register:["Crie sua empresa", "Você será o primeiro administrador da oficina.", "Criar empresa", "Criando empresa…"],
   forgot:["Recuperar acesso", "Use o e-mail que você cadastrou na oficina.", "Enviar link", "Enviando…"],
   reset:["Escolha uma nova senha", "Use a nova senha no próximo acesso.", "Salvar nova senha", "Salvando…"]
@@ -24,10 +24,11 @@ export async function mountAccess(root, api, boot) {
   const hash = window.location.hash;
   const reset = hash.startsWith("#redefinir=") ? hash.slice("#redefinir=".length) : "";
   let mode = reset ? "reset" : "login", notice = hash === "#google-erro" ? "O acesso com Google foi interrompido. Tente novamente ou entre com sua senha." : "";
-  let options = {google:false, mail:false};
+  let options = {google:false, mail:false, registrationEnabled:false};
   try { options = await api("/api/auth/options"); } catch {}
+  const registrationEnabled = options.registrationEnabled !== false;
   const google = hash === "#google" ? options.pending : null;
-  if (google) mode = google.existing ? "login" : "register";
+  if (google) mode = google.existing || !registrationEnabled ? "login" : "register";
   if (hash === "#google" && !google) notice = "Autorização expirada. Tente entrar com Google novamente.";
   if (hash === "#google" || hash === "#google-erro" || reset) window.history.replaceState(null,"",window.location.pathname + window.location.search);
   function render() {
@@ -35,8 +36,8 @@ export async function mountAccess(root, api, boot) {
     const signup = mode === "register", login = mode === "login", forgot = mode === "forgot", newPass = signup || mode === "reset";
     const linking = !!google && ((signup && !google.existing) || (login && google.existing));
     root.innerHTML = `<main class="auth"><section class="auth-hero">
-      <div class="brand-line"><div class="logo"><span class="mark" aria-hidden="true"></span>Corte Oficina</div><span class="product-status">Speed Nexus</span></div>
-      <div class="hero-body"><h1>Mais peça. <br>Mais sobra útil.</h1><p>Planeje o corte, ajuste as peças e encontre espaço para o próximo pedido.</p>
+      <div class="brand-line"><div class="logo"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></div><span class="product-status">Planejamento de corte</span></div>
+      <div class="hero-body"><h1>Cada peça no lugar.<br> Cada chapa bem aproveitada.</h1><p>Planeje o corte, ajuste as peças e encontre espaço para o próximo pedido.</p>
       <div class="sample-panel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <a class="demo-link" href="/exemplo-editor.html?projeto=promob">Explorar projeto de demonstração <span aria-hidden="true">↗</span></a></div>
       </section><section class="auth-box" aria-labelledby="access-title"><form id="auth-form" novalidate>
@@ -53,7 +54,7 @@ export async function mountAccess(root, api, boot) {
       <div class="error" role="alert" id="auth-error" hidden></div>
       ${!forgot || options.mail ? `<button type="submit" class="primary wide">${action}</button>` : ""}
       ${options.google && (login || signup) && !linking ? '<a href="/api/auth/google/start" class="google-entry">Continuar com Google</a>' : ""}
-      ${login ? '<div class="access-footer"><p>É dono ou gestor? <button type="button" class="link" id="toggle-auth" data-mode="register">Criar uma nova empresa</button></p><p>Trabalha em uma oficina que já usa o sistema? Peça seu acesso ao administrador.</p></div>' : '<button type="button" class="link back-link" data-mode="login">← Voltar para entrar</button>'}
+      ${login ? `<div class="access-footer">${registrationEnabled ? '<p>É dono ou gestor? <button type="button" class="link" id="toggle-auth" data-mode="register">Criar uma nova empresa</button></p>' : ''}<p>${options.installation ? 'Acesso exclusivo à ' + esc(options.installation.name) + '. ' : ''}Peça seu acesso ao administrador.</p></div>` : '<button type="button" class="link back-link" data-mode="login">← Voltar para entrar</button>'}
       </form></section></main>`;
     const form = root.querySelector("form");
     const field = name => form.elements.namedItem(name);

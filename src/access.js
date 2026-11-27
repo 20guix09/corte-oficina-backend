@@ -10,12 +10,13 @@ function cookie(req, name) {
   return req.headers.cookie?.split(";").map(s => s.trim()).find(s => s.startsWith(name + "="))?.slice(name.length + 1);
 }
 
-export function accessRoutes(app, store, { secureCookie, appOrigin, providers = {}, loginSession, registrationRestricted = false }) {
+export function accessRoutes(app, store, { secureCookie, appOrigin, providers = {}, loginSession, registrationRestricted = false, installationCompanyId = "", installationName = "Pontual" }) {
   const { googleId, googleSecret, mailKey, mailFrom, request = fetch } = providers;
   const google = Boolean(appOrigin && googleId && googleSecret);
   const mail = Boolean(appOrigin && mailKey && mailFrom);
   const redirect = appOrigin + "/api/auth/google/callback";
   const db = store.db;
+  const allowed = user => user && (!installationCompanyId || user.company_id === installationCompanyId);
   const temporary = new Map();
   function issue(value) {
     for (const [key, row] of temporary) if (row.until <= Date.now()) temporary.delete(key);
@@ -34,7 +35,10 @@ export function accessRoutes(app, store, { secureCookie, appOrigin, providers = 
   const pending = req => read(cookie(req, "google_setup"), "setup");
   app.get("/api/auth/options", async (req,res) => {
     const identity = pending(req);
-    res.json({ google, mail, registrationRestricted, pending: identity ? { email: identity.email, existing: !!(await store.accounts.findByEmail(identity.email)) } : null });
+    res.json({ google, mail, registrationRestricted,
+      registrationEnabled: !installationCompanyId,
+      installation: installationCompanyId ? {name:installationName, mode:"single-company"} : null,
+      pending: identity ? { email: identity.email, existing: !!(await store.accounts.findByEmail(identity.email)) } : null });
   });
   app.get("/api/auth/google/start", (req,res) => {
     ensure(google, "Acesso Google indisponível.", 503);
@@ -69,6 +73,7 @@ export function accessRoutes(app, store, { secureCookie, appOrigin, providers = 
         (await loginSession(res, linked.user_id, flow.remember));
         return res.redirect("/");
       }
+      ensure(!installationCompanyId || allowed(await store.accounts.findByEmail(address)), "Peça seu acesso ao administrador.", 403);
       const ticket = issue({ purpose:"setup", email:address, subject:info.sub });
       setFlowCookie(res, "google_setup", ticket);
       res.redirect("/#google");
@@ -92,7 +97,8 @@ export function accessRoutes(app, store, { secureCookie, appOrigin, providers = 
     accessFields(req.body, ["email"]);
     const address = email(req.body.email);
     ensure(mail, "Peça um link de recuperação ao administrador da oficina.", 503);
-    const user = (await store.accounts.findByEmail(address));
+    const candidate = await store.accounts.findByEmail(address);
+    const user = allowed(candidate) ? candidate : null;
     const recent = user && (await db.prepare("SELECT expires FROM recovery WHERE user_id=?").get(user.id));
     if (user && !(recent?.expires > Date.now()+29*minute)) {
       const path = await recoveryLink(user.id);
@@ -109,7 +115,10 @@ export function accessRoutes(app, store, { secureCookie, appOrigin, providers = 
   app.post("/api/auth/reset", async (req,res) => {
     ensure(typeof req.body.token === "string" && /^[\w-]{43}$/.test(req.body.token), "Link inválido ou expirado.");
     const hash = tokenHash(req.body.token);
-    const get = () => store.accounts.findRecovery(hash,Date.now());
+    const get = async () => {
+      const row = await store.accounts.findRecovery(hash,Date.now());
+      return row && allowed(await store.accounts.findById(row.user_id)) ? row : null;
+    };
     ensure(await get(), "Link inválido ou expirado.");
     accessFields(req.body, ["senha", "confirmar"], true);
     const password = await hashPassword(req.body.senha);

@@ -11,8 +11,10 @@ services:
         sync: false
       - key: PROXY_TOKEN
         sync: false
-      - key: REGISTRATION_TOKEN
+      - key: INSTALLATION_COMPANY_ID
         sync: false
+      - key: INSTALLATION_NAME
+        value: Pontual
       - key: COOKIE_SECURE
         value: "true"
       - key: TRUST_PROXY

@@ -23,6 +23,18 @@ async function view(t, path = "", options = {}) {
   return {el,fill,submit,calls,boots:()=>boots};
 }
 
+test("acesso exclusivo não oferece criar empresa e mantém login, senha visível e recuperação",async t=>{
+  const v=await view(t,"",{registrationEnabled:false,installation:{name:"Pontual",mode:"single-company"}});
+  assert.equal(v.el("#toggle-auth"),null);
+  assert.equal(v.el("[name=empresa]"),null);
+  assert.equal(v.el("[name=convite]"),null);
+  assert.match(v.el(".access-footer").textContent,/Pontual/);
+  v.fill("email","admin@example.test");v.fill("senha","senha-pontual-123");
+  v.el("[data-eye=senha]").click();assert.equal(v.el("[name=senha]").type,"text");
+  await v.submit();assert.equal(v.calls[0].route,"/api/auth/login");
+  v.el("[data-mode=forgot]").click();assert.match(v.el(".access-notice").textContent,/administrador/);
+});
+
 test("formulário valida campos, confirma senha, formata telefone e envia o aceite",async t => {
   const v=await view(t);
   assert.equal(v.el("#length-rule"),null);
@@ -68,7 +80,7 @@ test("cadastro Google mantém a identidade verificada; login distingue computado
 test("formulário bloqueia envio duplicado e troca de tela limpa os erros", async t => {
   const v=await view(t);
   assert.equal(v.el('.pilot-status'),null);
-  assert.equal(v.el('.product-status').textContent,'Speed Nexus');
+  assert.equal(v.el('.product-status').textContent,'Planejamento de corte');
   v.fill('email','inválido'); await v.submit();
   assert.match(v.el('#msg-email').textContent,/válido/);
   v.el('#toggle-auth').click();

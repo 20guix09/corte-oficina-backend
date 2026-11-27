@@ -54,7 +54,7 @@ with servidor_de_teste() as base, sync_playwright() as engine:
     page.locator('#auth-form').wait_for()
     check('login')
     assert page.locator('.pilot-status').count() == 0
-    assert page.locator('.product-status').inner_text() == 'Speed Nexus'
+    assert page.locator('.product-status').inner_text() == 'Planejamento de corte'
     page.locator('[name=email]').fill('email-invalido')
     page.locator('[name=email]').blur()
     assert 'válido' in page.locator('#msg-email').inner_text()

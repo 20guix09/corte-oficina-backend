@@ -1,5 +1,6 @@
 export function postgresAccounts(db) {
   return {
+    findById: id => db.prepare("SELECT * FROM users WHERE id=?").get(id),
     findByEmail: email => db.prepare("SELECT * FROM users WHERE email=?").get(email),
     createCompany: (id, name) => db.prepare("INSERT INTO companies VALUES (?,?)").run(id, name),
     createUser: (id, company, name, email, password, role) =>

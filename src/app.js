@@ -15,6 +15,8 @@ export function createSystem({
   registrationToken = "",
   proxyToken = "",
   trustProxy = false,
+  installationCompanyId = "",
+  installationName = "Pontual",
 } = {}) {
   const store = suppliedStore || openStore(dbPath),
     apiStore = suppliedStore || asyncSqliteStore(store),
@@ -65,7 +67,7 @@ export function createSystem({
     next();
   });
   app.get("/health", (req, res) =>
-    res.json({ status: "ok", versao: "1.6.0-piloto", armazenamento: apiStore.kind }),
+    res.json({ status: "ok", versao: "1.6.1-pontual", armazenamento: apiStore.kind }),
   );
   app.get("/ready", async (req, res) => {
     try {
@@ -95,7 +97,7 @@ export function createSystem({
         .json({ erro: "Muitas tentativas. Aguarde 15 minutos." });
     next();
   });
-  const api = registerApi(app, apiStore, { secureCookie, appOrigin:expectedOrigin, providers, registrationToken });
+  const api = registerApi(app, apiStore, { secureCookie, appOrigin:expectedOrigin, providers, registrationToken, installationCompanyId, installationName });
   app.use("/api", (req, res) =>
     res.status(404).json({ erro: "Rota não encontrada." }),
   );

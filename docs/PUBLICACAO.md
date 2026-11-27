@@ -1,4 +1,6 @@
-# Publicar Corte Oficina 1.6.0
+# Publicar Corte Oficina — Pontual 1.6.1
+
+Para esta instalação exclusiva, siga também [INSTALACAO-PONTUAL.md](INSTALACAO-PONTUAL.md). O ID fixo da empresa é obrigatório e o cadastro público permanece bloqueado.
 
 ## Arquitetura
 
@@ -47,7 +49,7 @@ Sessões e links antigos de recuperação não são copiados. Entre novamente de
 
 O `Dockerfile` usa Node.js 24 e instala somente dependências de produção. `render.yaml` propõe um serviço Render no plano `free`, sem criar outro banco. Confira o plano exibido pela conta antes de concluir a criação. O plano gratuito pode ter espera ao iniciar e recursos limitados para cálculos maiores. Qualquer mudança para plano pago exige escolha explícita.
 
-No servidor, configure os valores de `.env.production.local` como variáveis privadas. `DATABASE_URL`, `APP_ORIGIN`, `PROXY_TOKEN`, `REGISTRATION_TOKEN` e `COOKIE_SECURE=true` são obrigatórios no modo de produção. `TRUST_PROXY=1` pressupõe um proxy confiável imediatamente antes do Express. O health check é `/ready`, que verifica também a conexão com o banco. `/health` informa versão e tipo de armazenamento.
+No servidor, configure os valores de `.env.production.local` como variáveis privadas. `DATABASE_URL`, `APP_ORIGIN`, `PROXY_TOKEN`, `INSTALLATION_COMPANY_ID` e `COOKIE_SECURE=true` são obrigatórios no modo de produção. `TRUST_PROXY=1` pressupõe um proxy confiável imediatamente antes do Express. O health check é `/ready`, que verifica também a conexão com o banco. `/health` informa versão e tipo de armazenamento.
 
 Somente o proxy do Pages deve chamar a API publicada. O servidor exige o segredo em `X-Corte-Proxy-Token`. A origem pública precisa coincidir com `APP_ORIGIN`. A URL do servidor, sozinha, não substitui a URL do sistema.
 

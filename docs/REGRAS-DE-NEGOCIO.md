@@ -45,3 +45,7 @@
 39. A posição inicial exigida é independente da liberdade de giro. `rotacaoFixa` aceita somente 0 ou 90. A importação Pontual interpreta Y como 90° e N como 0° com base na correspondência observada no PDF Vet Care. Essa convenção exige conferência física e não autoriza giro adicional. O perfil literal conserva o bloqueio dos indicadores desconhecidos.
 40. A preparação de chapas pode atualizar a orientação de peças importadas em projetos não produzidos, preservando alterações manuais. A atualização exige outra revisão do plano e libera reservas pendentes. Snapshots históricos mantêm as medidas, a orientação e a geometria originais.
 41. Comparar com o Promob exige as mesmas peças, materiais, faces, espessuras, formatos, sobras disponíveis, refilos e orientação. Quantidade de páginas do PDF não é quantidade comprovada de chapas novas. Divergências são registradas, sem fundir cores ou alterar medidas por coincidência de quantidades.
+
+## Instalação Pontual — acesso exclusivo
+
+O servidor de produção fica vinculado explicitamente a uma única empresa. Não permite cadastro público de empresas, mesmo com o convite antigo. Só usuários dessa instalação podem entrar ou recuperar senha. A administração cadastra usuários da mesma empresa e pode criar outros administradores; planejadores e operadores não administram acessos. A conversão preserva os dados e os identificadores existentes.

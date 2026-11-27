@@ -1021,3 +1021,57 @@ dialog h2 {
   .filebox { padding:12px; }
   .main input,dialog input,.main select,dialog select { font-size:16px; }
 }
+
+/* Identidade Pontual. Dourado original #a79d67; ações usam tom escuro para leitura. */
+@media screen {
+  :root { color:#252820; background:#f6f5ef; --navy:#272821; --teal:#6b6234; --orange:#a79d67; --line:#dfdfd4; --muted:#65685b; }
+  button { border-radius:8px; }
+  button:hover { background:#f1efe3; }
+  .primary:hover { background:#514a27; }
+  .brand-logo { display:block; width:100%; height:auto; object-fit:contain; }
+  .logo { width:100%; max-width:180px; }
+  .brand-line .logo { max-width:310px; }
+  .sidebar { background:#272821; padding-top:30px; }
+  .sidebar small { color:#d0cebc; }
+  .sidebar nav button { color:#ececdf; padding-block:11px; border-radius:8px; }
+  .sidebar nav button:hover { background:#35372c; }
+  .sidebar nav button.active { background:#42432f; color:#fff; border-left-color:#a79d67; }
+  .sidebar .bottom button { background:transparent; color:#f2f1e7; border-color:#74765f; }
+  .card { border-radius:14px; box-shadow:0 3px 16px #28291d05; }
+  .stat { border-radius:12px; }
+  .stat strong { font-variant-numeric:tabular-nums; }
+  .tag { background:#eeecdc; color:#5d552b; }
+  th { background:#f5f4ed; }
+  input,select,textarea { border-color:#d5d6c8; }
+  .inspector { background:#f8f8f2; }
+  .canvas { background:#e9e9e1; }
+  .filebox { background:#f7f6eb; border-color:#a79d67; }
+  .auth { background:#fcfcf8; }
+  .auth-hero { background:#272821; }
+  .product-status { color:#d4d0b4; border-color:#747057; }
+  .hero-body { padding-block:3rem 2rem; }
+  .auth-hero h1 { font-size:clamp(2.3rem,4.3vw,4.3rem); letter-spacing:-.045em; line-height:1.1; }
+  .hero-body p { color:#dedecf; }
+  .sample-panel { border-color:#817d60; transform:none; }
+  .sample-panel i { background:#67684b; border-color:#9e9c78; }
+  .sample-panel i:first-child { background:#a79d67; }
+  .sample-panel i:nth-child(2) { background:repeating-linear-gradient(135deg,transparent 0 8px,#77795c 8px 9px); }
+  .sample-panel i:nth-child(3) { background:#c9c5a2; border-color:#e3dec0; }
+  .auth-box a,.legal-page a { color:#6b6234; }
+  .eye[aria-pressed=true],.access-notice { background:#f0efdf; }
+  .google-entry { border-color:#b7b8a8; }
+  :focus-visible { outline-color:#81723c; }
+}
+@media screen and (max-width:900px) {
+  .sidebar { padding-top:18px; }
+  .sidebar .logo { max-width:170px; }
+  .brand-line .logo { max-width:240px; }
+  .auth-hero h1 { font-size:clamp(1.6rem,4.5vw,2.1rem); }
+  .sidebar .bottom button { color:#f2f1e7; border-color:#74765f; }
+}
+@media screen and (max-width:420px) {
+  .brand-line { gap:10px; }
+  .brand-line .logo { max-width:220px; }
+  .product-status { font-size:.75rem; padding-left:0; border-left:0; }
+  .sidebar .logo { max-width:145px; }
+}
