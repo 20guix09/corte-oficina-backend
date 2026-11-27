@@ -49,7 +49,7 @@ async function register(c, email = "admin@example.test") {
         nome: "Administrador",
         empresa: "Oficina teste",
         email,
-        senha: "senha-teste-1234",
+        senha: "senha-teste-1234", confirmar: "senha-teste-1234", termos: true,
       })
     ).status,
     201,
@@ -767,4 +767,31 @@ test("mudar fornecedor da sobra depois do cálculo impede aprovação antiga", a
       .status,
     409,
   );
+});
+
+test("convenção Pontual preserva posição Y/N, medidas e revisões manuais ao reabrir", async t => {
+  const {client,system}=await start(t), c=client();await register(c);
+  const machine=(await c('/api/maquina')).body.dados;
+  await c('/api/maquina','PUT',{...machine,perfilCadastros:'pontual'});
+  const xml=`<LISTING ID="Listagem_chapas" UNIT="MM"><AMBIENTS><AMBIENT><CATEGORIES><CATEGORY><ITEMS>
+  <ITEM UNIQUEID="LONGA" DESCRIPTION="Porta de exemplo" WIDTH="100" DEPTH="2574" HEIGHT="6" REPETITION="6" PLATECUTTINGROTATE="Y"><REFERENCES><MATERIAL REFERENCE="MDF"/><MODEL REFERENCE="Carvalho"/><THICKNESS REFERENCE="6"/><MAXWIDTH REFERENCE="2750"/><MAXDEPTH REFERENCE="1830"/></REFERENCES></ITEM>
+  </ITEMS></CATEGORY></CATEGORIES></AMBIENT></AMBIENTS></LISTING>`;
+  const p=(await c('/api/projetos','POST',{nome:'Orientação de exemplo'})).body.dados,url='/api/projetos/'+p.id;
+  assert.equal((await c(url+'/importar','POST',{xml,versao:p.versao,substituir:true})).status,200);
+  let part=(await c(url+'/pecas')).body.dados[0];
+  assert.equal(part.rotacaoFixa,90);assert.equal(part.giroPermitido,false);assert.equal(part.giroOrigem,'xml');
+  assert.equal(part.largura,100);assert.equal(part.comprimento,2574);
+  const generated=await c(url+'/otimizar','POST',{tentativas:8});assert.equal(generated.status,201);
+  assert.equal(generated.body.dados.boards[0].pieces[0].w,2574);
+  assert.equal(generated.body.dados.pecasSnapshot[0].rotacaoFixa,90);
+  const me=(await c('/api/auth/me')).body.dados;
+  system.store.update(me.company_id,'piece',part.id,{...part,rotacaoFixa:0,giroOrigem:'material'},part.versao);
+  assert.equal((await c(url+'/preparar-chapas','POST',{})).body.pecasAtualizadas,1);
+  assert.equal((await c(url+'/preparar-chapas','POST',{})).body.pecasAtualizadas,0);
+  part=(await c(url+'/pecas')).body.dados[0];
+  assert.equal((await c(url+'/pecas/'+part.id,'PUT',{...part,giroOrigem:'manual',rotacaoFixa:0})).status,200);
+  assert.equal((await c(url+'/preparar-chapas','POST',{})).body.pecasAtualizadas,0);
+  assert.equal((await c(url+'/pecas')).body.dados[0].rotacaoFixa,0);
+  const historical=(await c(url+'/planos/'+generated.body.dados.id+'/relatorio')).body.dados;
+  assert.equal(historical.boards[0].pieces[0].w,2574);
 });

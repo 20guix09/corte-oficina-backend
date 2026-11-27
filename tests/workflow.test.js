@@ -54,7 +54,7 @@ test("fluxo real: abrir, sair e reabrir, montar manualmente e otimizar com chapa
       nome: "Teste",
       empresa: "Empresa teste",
       email: "teste@example.test",
-      senha: "teste-de-fluxo-1234",
+      senha: "teste-de-fluxo-1234", confirmar: "teste-de-fluxo-1234", termos: true,
     });
     const p = (
       await (

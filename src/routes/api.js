@@ -1,4 +1,5 @@
 import { accessRoutes } from "../access.js";
+import { transactionalRoutes } from "../http-transactions.js";
 import { randomUUID, randomBytes } from "node:crypto";
 import { Worker } from "node:worker_threads";
 import { ApiError, ensure } from "../errors.js";
@@ -19,88 +20,90 @@ import {
   snapshotPieces,
 } from "../services/reports.js";
 import { buildReport } from "../../public/report.js";
-import { materialKey } from "../../public/domain.js";
+import { materialKey, importOrientation } from "../../public/domain.js";
 import { renderPlanPdf } from "../services/pdf.js";
 import { renderLabelsPdf } from "../services/labels.js";
 import { parseTitanium, compareTitanium } from "../services/titanium.js";
 import { validatePlan, analyzeMaterials } from "../engine.js";
 
-export function registerApi(app, store, { secureCookie, appOrigin, providers }) {
-  function loginSession(res, userId, remember = false) {
+export function registerApi(app, store, { secureCookie, appOrigin, providers, registrationToken = "" }) {
+  app = transactionalRoutes(app, store);
+  async function loginSession(res, userId, remember = false) {
     const seconds = remember === true ? 30 * 86400 : 28800;
     const token = randomBytes(32).toString("hex");
-    store.accounts.clearExpired(Date.now());
-    store.accounts.addSession(tokenHash(token), userId, Date.now() + seconds * 1000);
+    (await store.accounts.clearExpired(Date.now()));
+    (await store.accounts.addSession(tokenHash(token), userId, Date.now() + seconds * 1000));
     res.append("Set-Cookie", sessionCookie(token, secureCookie, seconds));
     return token;
   }
-  const access = accessRoutes(app, store, {secureCookie, appOrigin, providers, loginSession});
+  const access = accessRoutes(app, store, {secureCookie, appOrigin, providers, loginSession, registrationRestricted: Boolean(registrationToken)});
   app.post("/api/auth/register", async (req, res) => {
+    ensure(!registrationToken || req.body.convite === registrationToken, "Informe o código de convite da instalação.", 403);
+    v.accessFields(req.body, ["nome", "empresa", "email", "senha", "confirmar", "telefone", "termos"], true);
     const body = v.object(req.body),
       address = email(body.email),
       name = v.text(body.nome, "Nome"),
       companyName = v.text(body.empresa, "Empresa");
-    ensure(!store.accounts.findByEmail(address), "E-mail já cadastrado.", 409);
-    const phoneInput = body.telefone ?? "";
-    ensure(typeof phoneInput === "string" && /^[0-9() -]{0,24}$/.test(phoneInput), "Telefone inválido.");
-    const phone = phoneInput.replace(/[^0-9]/g, "");
-    ensure(!phone || /^\d{10,11}$/.test(phone), "Telefone deve incluir DDD e número.");
-    ensure(body.termos === undefined || body.termos === true, "Confirme os termos de uso.");
+    ensure(!(await store.accounts.findByEmail(address)), "E-mail já cadastrado.", 409);
+    const phone = (body.telefone ?? "").replace(/[^0-9]/g, "");
     const password = await hashPassword(body.senha),
       company = randomUUID(),
       userId = randomUUID();
-    store.transaction(() => {
+    (await store.transaction(async () => {
       ensure(
-        !store.accounts.findByEmail(address),
+        !(await store.accounts.findByEmail(address)),
         "E-mail já cadastrado.",
         409,
       );
-      store.accounts.createCompany(company, companyName);
-      store.accounts.createUser(
+      (await store.accounts.createCompany(company, companyName));
+      (await store.accounts.createUser(
         userId,
         company,
         name,
         address,
         password,
         "admin",
-      );
-      access.link(req, userId, address);
-      store.db.prepare("INSERT INTO onboarding VALUES (?,?,?,?)").run(company, phone || null, body.termos === true ? "piloto-1" : null, body.termos === true ? new Date().toISOString() : null);
-      store.create(company, "machine", {
+      ));
+      (await access.link(req, userId, address));
+      (await store.db.prepare("INSERT INTO onboarding VALUES (?,?,?,?)").run(company, phone || null, body.termos === true ? "piloto-1" : null, body.termos === true ? new Date().toISOString() : null));
+      (await store.create(company, "machine", {
         nome: "SCM Titanium — conferir parâmetros",
         serra: 5,
         corteMaximo: 2800,
         fases: 6,
         minimoRetalhoLargura: 200,
         minimoRetalhoComprimento: 400,
-      });
-    });
-    loginSession(res, userId);
+      }));
+    }));
+    (await loginSession(res, userId));
     res.status(201).json({ mensagem: "Empresa criada." });
   });
   app.post("/api/auth/login", async (req, res) => {
+    v.accessFields(req.body, ["email", "senha"]);
     const body = v.object(req.body),
       address = email(body.email);
-    const user = store.accounts.findByEmail(address);
+    const user = (await store.accounts.findByEmail(address));
     ensure(
       user && (await checkPassword(body.senha, user.password)),
       "E-mail ou senha incorretos.",
       401,
     );
-    ensure(store.accounts.getPassword(user.id) === user.password, "Senha alterada. Entre novamente.", 401);
-    access.link(req, user.id, address);
-    loginSession(res, user.id, body.lembrar);
+    await store.transaction(async () => {
+      ensure((await store.accounts.getPassword(user.id)) === user.password, "Senha alterada. Entre novamente.", 401);
+      await access.link(req, user.id, address);
+      await loginSession(res, user.id, body.lembrar);
+    });
     res.json({ mensagem: "Sessão iniciada." });
   });
-  app.use("/api", (req, res, next) => {
-    const auth = authenticate(store, req);
+  app.use("/api", async (req, res, next) => {
+    const auth = (await authenticate(store, req));
     req.user = auth.user;
     req.sessionToken = auth.token;
     next();
   });
   app.get("/api/auth/me", (req, res) => res.json({ dados: req.user }));
-  app.post("/api/auth/logout", (req, res) => {
-    store.accounts.removeSession(tokenHash(req.sessionToken));
+  app.post("/api/auth/logout", async (req, res) => {
+    (await store.accounts.removeSession(tokenHash(req.sessionToken)));
     res.set("Set-Cookie", sessionCookie("", secureCookie)).status(204).end();
   });
   function edit(req, res, next) {
@@ -120,25 +123,25 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
     next();
   }
   const company = (req) => req.user.company_id;
-  function project(req) {
-    return store.get(company(req), "project", req.params.id);
+  async function project(req) {
+    return (await store.get(company(req), "project", req.params.id));
   }
-  function lines(req) {
-    return store.list(company(req), "piece", req.params.id);
+  async function lines(req) {
+    return (await store.list(company(req), "piece", req.params.id));
   }
-  function writable(req) {
-    project(req);
+  async function writable(req) {
+    (await project(req));
     ensure(
-      !store
-        .list(company(req), "plan", req.params.id)
-        .some((p) => p.retalhosRegistrados),
+      !(await (await store
+        .list(company(req), "plan", req.params.id))
+        .some((p) => p.retalhosRegistrados)),
       "Produção já confirmada. Crie outro projeto para novas peças.",
       409,
     );
   }
-  function plan(req) {
-    project(req);
-    const result = store.get(company(req), "plan", req.params.planId);
+  async function plan(req) {
+    (await project(req));
+    const result = (await store.get(company(req), "plan", req.params.planId));
     ensure(
       result.projetoId === req.params.id,
       "Plano não encontrado neste projeto.",
@@ -146,174 +149,174 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
     );
     return result;
   }
-  function assertCurrent(req, record) {
+  async function assertCurrent(req, record) {
     ensure(
-      record.projectVersion === project(req).versao,
+      record.projectVersion === (await project(req)).versao,
       "As peças do projeto mudaram. Gere um novo plano.",
       409,
     );
   }
-  app.post("/api/projetos/:id/titanium/analisar", edit, (req, res) => {
-    const current = project(req), body = v.object(req.body);
+  app.post("/api/projetos/:id/titanium/analisar", edit, async (req, res) => {
+    const current = (await project(req)), body = v.object(req.body);
     const reference = compareTitanium(
-      parseTitanium(body.xml, body.unidadeEtiqueta ?? "cm"), lines(req),
-      {perfilCadastros: store.list(company(req), "machine")[0]?.perfilCadastros || "literal"},
+      parseTitanium(body.xml, body.unidadeEtiqueta ?? "cm"), (await lines(req)),
+      {perfilCadastros: (await store.list(company(req), "machine"))[0]?.perfilCadastros || "literal"},
     );
     // Conferência transitória: não importa comandos nem modifica o projeto.
     res.json({ dados: { ...reference, projectVersion: current.versao } });
   });
-  app.get("/api/projetos", (req, res) =>
-    res.json({ dados: store.list(company(req), "project") }),
+  app.get("/api/projetos", async (req, res) =>
+    res.json({ dados: (await store.list(company(req), "project")) }),
   );
-  app.post("/api/projetos", edit, (req, res) =>
+  app.post("/api/projetos", edit, async (req, res) =>
     res.status(201).json({
-      dados: store.create(company(req), "project", v.project(req.body)),
+      dados: (await store.create(company(req), "project", v.project(req.body))),
     }),
   );
-  app.get("/api/projetos/:id", (req, res) => res.json({ dados: project(req) }));
-  app.put("/api/projetos/:id", edit, (req, res) => {
-    writable(req);
+  app.get("/api/projetos/:id", async (req, res) => res.json({ dados: (await project(req)) }));
+  app.put("/api/projetos/:id", edit, async (req, res) => {
+    (await writable(req));
     res.json({
-      dados: store.transaction(() => {
-        const result = store.update(
+      dados: (await store.transaction(async () => {
+        const result = (await store.update(
           company(req),
           "project",
           req.params.id,
-          { ...project(req), ...v.project(req.body) },
+          { ...(await project(req)), ...v.project(req.body) },
           req.body.versao,
-        );
-        for (const record of store.list(company(req), "plan", req.params.id))
+        ));
+        for (const record of (await store.list(company(req), "plan", req.params.id)))
           if (record.status === "aprovado" && !record.retalhosRegistrados) {
-            releaseScraps(company(req), record);
-            store.update(
+            (await releaseScraps(company(req), record));
+            (await store.update(
               company(req),
               "plan",
               record.id,
               { ...record, status: "revisao" },
               record.versao,
-            );
+            ));
           }
         return result;
-      }),
+      })),
     });
   });
-  function releaseScraps(companyId, record) {
-    for (const scrap of store.list(companyId, "scrap"))
+  async function releaseScraps(companyId, record) {
+    for (const scrap of (await store.list(companyId, "scrap")))
       if (scrap.reservadoPor === record.id && scrap.status === "reservado")
-        store.update(
+        (await store.update(
           companyId,
           "scrap",
           scrap.id,
           { ...scrap, status: "disponivel", reservadoPor: null },
           scrap.versao,
-        );
+        ));
   }
-  function invalidateProject(req) {
-    for (const record of store.list(company(req), "plan", req.params.id))
+  async function invalidateProject(req) {
+    for (const record of (await store.list(company(req), "plan", req.params.id)))
       if (record.status === "aprovado" && !record.retalhosRegistrados) {
-        releaseScraps(company(req), record);
-        store.update(
+        (await releaseScraps(company(req), record));
+        (await store.update(
           company(req),
           "plan",
           record.id,
           { ...record, status: "revisao" },
           record.versao,
-        );
+        ));
       }
-    return store.touchProject(company(req), req.params.id);
+    return (await store.touchProject(company(req), req.params.id));
   }
-  app.delete("/api/projetos/:id", edit, (req, res) => {
-    project(req);
-    store.transaction(() => {
-      for (const record of store.list(company(req), "plan", req.params.id))
-        releaseScraps(company(req), record);
-      store.remove(
+  app.delete("/api/projetos/:id", edit, async (req, res) => {
+    (await project(req));
+    (await store.transaction(async () => {
+      for (const record of (await store.list(company(req), "plan", req.params.id)))
+        (await releaseScraps(company(req), record));
+      (await store.remove(
         company(req),
         "project",
         req.params.id,
         Number(req.query.versao),
-      );
-    });
+      ));
+    }));
     res.status(204).end();
   });
-  app.get("/api/projetos/:id/pecas", (req, res) => {
-    project(req);
-    res.json({ dados: lines(req) });
+  app.get("/api/projetos/:id/pecas", async (req, res) => {
+    (await project(req));
+    res.json({ dados: (await lines(req)) });
   });
-  app.post("/api/projetos/:id/pecas", edit, (req, res) => {
-    writable(req);
+  app.post("/api/projetos/:id/pecas", edit, async (req, res) => {
+    (await writable(req));
     const input = v.piece(req.body);
-    const result = store.transaction(() => {
-      const current = lines(req);
+    const result = (await store.transaction(async () => {
+      const current = (await lines(req));
       ensure(
         current.reduce((n, p) => n + p.quantidade, 0) + input.quantidade <= 500,
         "Projeto excede 500 unidades.",
       );
-      const piece = store.create(
+      const piece = (await store.create(
         company(req),
         "piece",
         { ...input, projetoId: req.params.id },
         req.params.id,
-      );
-      ensureCatalog(store, company(req), lines(req));
-      invalidateProject(req);
+      ));
+      (await ensureCatalog(store, company(req), (await lines(req))));
+      (await invalidateProject(req));
       return piece;
-    });
+    }));
     res.status(201).json({ dados: result });
   });
-  app.put("/api/projetos/:id/pecas/:pieceId", edit, (req, res) => {
-    writable(req);
-    const existing = store.get(company(req), "piece", req.params.pieceId);
+  app.put("/api/projetos/:id/pecas/:pieceId", edit, async (req, res) => {
+    (await writable(req));
+    const existing = (await store.get(company(req), "piece", req.params.pieceId));
     ensure(
       existing.projetoId === req.params.id,
       "Peça não encontrada neste projeto.",
       404,
     );
     const input = v.piece(req.body);
-    const result = store.transaction(() => {
+    const result = (await store.transaction(async () => {
       ensure(
-        lines(req)
+        (await lines(req))
           .filter((p) => p.id !== existing.id)
           .reduce((n, p) => n + p.quantidade, 0) +
           input.quantidade <=
           500,
         "Projeto excede 500 unidades.",
       );
-      const piece = store.update(
+      const piece = (await store.update(
         company(req),
         "piece",
         existing.id,
         { ...input, projetoId: req.params.id },
         req.body.versao,
-      );
-      ensureCatalog(store, company(req), lines(req));
-      invalidateProject(req);
+      ));
+      (await ensureCatalog(store, company(req), (await lines(req))));
+      (await invalidateProject(req));
       return piece;
-    });
+    }));
     res.json({ dados: result });
   });
-  app.delete("/api/projetos/:id/pecas/:pieceId", edit, (req, res) => {
-    writable(req);
-    const existing = store.get(company(req), "piece", req.params.pieceId);
+  app.delete("/api/projetos/:id/pecas/:pieceId", edit, async (req, res) => {
+    (await writable(req));
+    const existing = (await store.get(company(req), "piece", req.params.pieceId));
     ensure(
       existing.projetoId === req.params.id,
       "Peça não encontrada neste projeto.",
       404,
     );
-    store.transaction(() => {
-      store.remove(
+    (await store.transaction(async () => {
+      (await store.remove(
         company(req),
         "piece",
         existing.id,
         Number(req.query.versao),
-      );
-      invalidateProject(req);
-    });
+      ));
+      (await invalidateProject(req));
+    }));
     res.status(204).end();
   });
-  app.post("/api/projetos/:id/importar", edit, (req, res) => {
-    writable(req);
-    const current = project(req);
+  app.post("/api/projetos/:id/importar", edit, async (req, res) => {
+    (await writable(req));
+    const current = (await project(req));
     ensure(
       current.versao === req.body.versao,
       "O projeto mudou. Recarregue.",
@@ -322,29 +325,21 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
     const { pieces: parsed, metadata } = parsePromobDocument(req.body.xml);
     let catalog;
     ensure(
-      lines(req).length === 0 || req.body.substituir === true,
+      (await lines(req)).length === 0 || req.body.substituir === true,
       "O projeto já tem peças. Confirme a substituição.",
       409,
     );
-    store.transaction(() => {
-      for (const old of lines(req))
-        store.remove(company(req), "piece", old.id, old.versao);
-      catalog = ensureCatalog(store, company(req), parsed);
-      for (const p of parsed)
-        store.create(
-          company(req),
-          "piece",
-          {
-            ...p,
-            giroPermitido:
-              catalog.mapping.get(materialKey(p)).giroPadrao === true,
-            giroOrigem: "material",
-            projetoId: req.params.id,
-          },
-          req.params.id,
-        );
-      const updated = invalidateProject(req);
-      store.update(
+    (await store.transaction(async () => {
+      await store.removeProjectPieces(company(req),req.params.id);
+      catalog = (await ensureCatalog(store, company(req), parsed));
+      const profile = (await store.list(company(req), "machine"))[0]?.perfilCadastros;
+      await store.createMany(company(req), "piece", parsed.map(p => ({
+        ...p,
+        ...importOrientation(p, catalog.mapping.get(materialKey(p)), profile),
+        projetoId: req.params.id,
+      })), req.params.id);
+      const updated = (await invalidateProject(req));
+      (await store.update(
         company(req),
         "project",
         updated.id,
@@ -355,51 +350,47 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
           origemXml: metadata,
         },
         updated.versao,
-      );
-    });
+      ));
+    }));
     res.json({
       chapasCriadas: catalog.created,
       chapasReutilizadas: catalog.reused,
       linhas: parsed.length,
       unidades: parsed.reduce((n, p) => n + p.quantidade, 0),
       aviso:
-        "Chapas cadastradas automaticamente. Giro segue o cadastro do material; Branco liso pode girar pela regra da oficina.",
+        "Chapas cadastradas automaticamente. A posição exigida segue a convenção XML da empresa. Confira a orientação das peças antes de produzir.",
     });
   });
-  app.post("/api/projetos/:id/preparar-chapas", edit, (req, res) => {
-    const current = project(req),
-      pieces = lines(req);
-    const result = store.transaction(() => {
-      const catalog = ensureCatalog(store, company(req), pieces);
+  app.post("/api/projetos/:id/preparar-chapas", edit, async (req, res) => {
+    const current = (await project(req)),
+      pieces = (await lines(req));
+    const result = (await store.transaction(async () => {
+      const catalog = (await ensureCatalog(store, company(req), pieces));
       let atualizadas = 0;
-      const produced = store
-        .list(company(req), "plan", req.params.id)
-        .some((p) => p.retalhosRegistrados);
-      if (!produced)
-        for (const p of pieces)
-          if (
-            p.giroOrigem === undefined &&
-            p.orientacaoXml &&
-            p.giroPermitido === false &&
-            catalog.mapping.get(materialKey(p))?.giroPadrao === true
-          ) {
-            store.update(
-              company(req),
-              "piece",
-              p.id,
-              { ...p, giroPermitido: true, giroOrigem: "material" },
-              p.versao,
-            );
-            atualizadas++;
-          }
-      if (atualizadas) invalidateProject(req);
+      const produced = (await (await store
+        .list(company(req), "plan", req.params.id))
+        .some((p) => p.retalhosRegistrados));
+      if (!produced) {
+        const profile = (await store.list(company(req), "machine"))[0]?.perfilCadastros;
+        for (const p of pieces) {
+          if (p.giroOrigem === "manual") continue;
+          const fixedFlag = profile === "pontual" && ["Y", "N"].includes(String(p.orientacaoXml || "").trim().toUpperCase());
+          const legacyWhite = p.giroOrigem === undefined && p.orientacaoXml && !p.giroPermitido && catalog.mapping.get(materialKey(p))?.giroPadrao === true;
+          if (!fixedFlag && !legacyWhite) continue;
+          const orientation = importOrientation(p, catalog.mapping.get(materialKey(p)), profile);
+          if ((p.rotacaoFixa ?? 0) === orientation.rotacaoFixa && p.giroPermitido === orientation.giroPermitido && p.giroOrigem === orientation.giroOrigem) continue;
+          (await store.update(company(req), "piece", p.id, {...p, ...orientation}, p.versao));
+          atualizadas++;
+        }
+      }
+      if (atualizadas) (await invalidateProject(req));
       return {
         dados: catalog.materials,
         criadas: catalog.created,
         reutilizadas: catalog.reused,
         pecasAtualizadas: atualizadas,
       };
-    });
+    }));
     res.json(result);
   });
   const resources = [
@@ -407,59 +398,59 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
     ["retalhos", "scrap", v.scrap],
   ];
   for (const [path, kind, validate] of resources) {
-    app.get(`/api/${path}`, (req, res) =>
-      res.json({ dados: store.list(company(req), kind) }),
+    app.get(`/api/${path}`, async (req, res) =>
+      res.json({ dados: (await store.list(company(req), kind)) }),
     );
-    app.post(`/api/${path}`, edit, (req, res) =>
+    app.post(`/api/${path}`, edit, async (req, res) =>
       res
         .status(201)
-        .json({ dados: store.create(company(req), kind, validate(req.body)) }),
+        .json({ dados: (await store.create(company(req), kind, validate(req.body))) }),
     );
-    app.put(`/api/${path}/:resourceId`, edit, (req, res) => {
-      const old = store.get(company(req), kind, req.params.resourceId);
+    app.put(`/api/${path}/:resourceId`, edit, async (req, res) => {
+      const old = (await store.get(company(req), kind, req.params.resourceId));
       ensure(
         kind !== "scrap" || old.status === "disponivel",
         "Retalho reservado ou utilizado. Libere o plano antes.",
         409,
       );
       res.json({
-        dados: store.update(
+        dados: (await store.update(
           company(req),
           kind,
           old.id,
           { ...old, ...validate(req.body) },
           req.body.versao,
-        ),
+        )),
       });
     });
-    app.delete(`/api/${path}/:resourceId`, edit, (req, res) => {
-      const old = store.get(company(req), kind, req.params.resourceId);
+    app.delete(`/api/${path}/:resourceId`, edit, async (req, res) => {
+      const old = (await store.get(company(req), kind, req.params.resourceId));
       ensure(
         kind !== "scrap" || old.status === "disponivel",
         "Retalho reservado ou utilizado.",
         409,
       );
-      store.remove(company(req), kind, old.id, Number(req.query.versao));
+      (await store.remove(company(req), kind, old.id, Number(req.query.versao)));
       res.status(204).end();
     });
   }
-  app.get("/api/maquina", (req, res) =>
-    res.json({ dados: store.list(company(req), "machine")[0] }),
+  app.get("/api/maquina", async (req, res) =>
+    res.json({ dados: (await store.list(company(req), "machine"))[0] }),
   );
-  app.put("/api/maquina", admin, (req, res) => {
-    const old = store.list(company(req), "machine")[0];
+  app.put("/api/maquina", admin, async (req, res) => {
+    const old = (await store.list(company(req), "machine"))[0];
     res.json({
-      dados: store.update(
+      dados: (await store.update(
         company(req),
         "machine",
         old.id,
         v.machine({...req.body, perfilCadastros: req.body.perfilCadastros ?? old.perfilCadastros ?? "literal"}),
         req.body.versao,
-      ),
+      )),
     });
   });
-  app.get("/api/equipe", admin, (req, res) =>
-    res.json({ dados: store.accounts.listUsers(company(req)) }),
+  app.get("/api/equipe", admin, async (req, res) =>
+    res.json({ dados: (await store.accounts.listUsers(company(req))) }),
   );
   app.post("/api/equipe", admin, async (req, res) => {
     const body = v.object(req.body),
@@ -470,38 +461,38 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
     );
     const password = await hashPassword(body.senha);
     const name = v.text(body.nome, "Nome");
-    ensure(!store.accounts.findByEmail(address), "E-mail já cadastrado.", 409);
-    store.accounts.createUser(
+    ensure(!(await store.accounts.findByEmail(address)), "E-mail já cadastrado.", 409);
+    (await store.accounts.createUser(
       randomUUID(),
       company(req),
       name,
       address,
       password,
       body.perfil,
-    );
+    ));
     res.status(201).json({
       mensagem: "Usuário cadastrado. Entregue a senha diretamente a ele.",
     });
   });
-  app.post("/api/equipe/:id/recuperar", admin, (req,res) => {
-    const person = store.accounts.listUsers(company(req)).find(u => u.id === req.params.id && u.role !== "admin");
+  app.post("/api/equipe/:id/recuperar", admin, async (req,res) => {
+    const person = (await (await store.accounts.listUsers(company(req))).find(u => u.id === req.params.id && u.role !== "admin"));
     ensure(person, "Colaborador não encontrado.", 404);
-    res.json({caminho:access.recoveryLink(person.id)});
+    res.json({caminho:(await access.recoveryLink(person.id))});
   });
   app.put("/api/auth/password", async (req, res) => {
     const body = v.object(req.body),
-      user = { password: store.accounts.getPassword(req.user.id) };
+      user = { password: (await store.accounts.getPassword(req.user.id)) };
     ensure(
       await checkPassword(body.atual, user.password),
       "Senha atual incorreta.",
       401,
     );
     const password = await hashPassword(body.nova);
-    store.transaction(() => {
-      ensure(store.accounts.getPassword(req.user.id) === user.password, "A senha foi alterada. Entre novamente.", 409);
-      store.accounts.updatePassword(req.user.id, password);
-      store.accounts.removeUserSessions(req.user.id);
-    });
+    (await store.transaction(async () => {
+      ensure((await store.accounts.getPassword(req.user.id)) === user.password, "A senha foi alterada. Entre novamente.", 409);
+      (await store.accounts.updatePassword(req.user.id, password));
+      (await store.accounts.removeUserSessions(req.user.id));
+    }));
     res
       .set("Set-Cookie", sessionCookie("", secureCookie))
       .json({ mensagem: "Senha alterada. Entre novamente." });
@@ -571,28 +562,30 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
       });
     });
   }
-  app.get("/api/projetos/:id/planos", (req, res) => {
-    project(req);
-    const current = project(req),
-      pieces = lines(req);
+  app.get("/api/projetos/:id/planos", async (req, res) => {
+    (await project(req));
+    const current = (await project(req)),
+      pieces = (await lines(req));
     res.json({
-      dados: store
-        .list(company(req), "plan", req.params.id)
-        .map((p) => presentPlan(p, current, pieces, req.user.company)),
+      dados: (await (await store
+        .list(company(req), "plan", req.params.id))
+        .map((p) => presentPlan(p, current, pieces, req.user.company))),
     });
   });
   app.post("/api/projetos/:id/otimizar", edit, async (req, res) => {
-    writable(req);
-    const current = project(req),
+    (await writable(req));
+    const current = (await project(req)),
       companyId = company(req);
     ensure(
       !busy.has(companyId),
       "Há um cálculo em andamento nesta empresa.",
       409,
     );
-    store.transaction(() => ensureCatalog(store, companyId, lines(req)));
-    const machine = store.list(companyId, "machine")[0];
-    const projectPlans = store.list(companyId, "plan", req.params.id),
+    busy.add(companyId);
+    try {
+    (await store.transaction(async () => (await ensureCatalog(store, companyId, (await lines(req))))));
+    const machine = (await store.list(companyId, "machine"))[0];
+    const projectPlans = (await store.list(companyId, "plan", req.params.id)),
       reusableReservations = new Set(
         projectPlans.filter((p) => !p.retalhosRegistrados).map((p) => p.id),
       ),
@@ -601,11 +594,11 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
         (s.status === "reservado" && reusableReservations.has(s.reservadoPor));
     const candidates = req.body.planoBaseId
       ? [
-          store.get(
+          (await store.get(
             companyId,
             "plan",
             v.text(req.body.planoBaseId, "Plano base", 100),
-          ),
+          )),
         ]
       : [...projectPlans].reverse();
     if (req.body.planoBaseId)
@@ -614,8 +607,8 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
         "Plano não encontrado neste projeto.",
         404,
       );
-    const currentMaterials = store.list(companyId, "material"),
-      currentScraps = store.list(companyId, "scrap"),
+    const currentMaterials = (await store.list(companyId, "material")),
+      currentScraps = (await store.list(companyId, "scrap")),
       calculationScraps = currentScraps.map((s) =>
         reusableScrap(s) ? { ...s, status: "disponivel" } : s,
       );
@@ -647,28 +640,27 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
     }
     const input = {
       baselinePlan,
-      lines: lines(req),
-      materials: store.list(companyId, "material"),
+      lines: (await lines(req)),
+      materials: (await store.list(companyId, "material")),
       scraps: calculationScraps,
       machine,
       attempts: v.integer(req.body.tentativas ?? 80, "Tentativas", 1, 200),
     };
-    busy.add(companyId);
-    try {
       const result = await calculate(input);
-      writable(req);
+      const record = await store.transaction(async () => {
+      (await writable(req));
       ensure(
-        project(req).versao === current.versao,
+        (await project(req)).versao === current.versao,
         "Peças alteradas durante o cálculo. Tente novamente.",
         409,
       );
       ensure(
-        store.list(companyId, "machine")[0].versao === machine.versao,
+        (await store.list(companyId, "machine"))[0].versao === machine.versao,
         "Regras de corte alteradas durante o cálculo. Calcule novamente.",
         409,
       );
       for (const board of result.boards) {
-        const stock = store.get(companyId, board.stock.source, board.stock.id);
+        const stock = (await store.get(companyId, board.stock.source, board.stock.id));
         ensure(
           stock.versao === board.stock.versao &&
             (board.stock.source !== "scrap" || reusableScrap(stock)),
@@ -676,31 +668,32 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
           409,
         );
       }
-      const record = store.create(
+      return (await store.create(
         companyId,
         "plan",
         {
-          ...presentPlan(result, current, lines(req), req.user.company),
+          ...presentPlan(result, current, (await lines(req)), req.user.company),
           geradoEm: new Date().toISOString(),
           projetoSnapshot: snapshotProject(current),
-          pecasSnapshot: snapshotPieces(lines(req)),
+          pecasSnapshot: snapshotPieces((await lines(req))),
           projetoId: current.id,
           projectVersion: current.versao,
           status: "revisao",
           autor: req.user.name,
         },
         current.id,
-      );
+      ));
+      }, companyId);
       res.status(201).json({
-        dados: presentPlan(record, current, lines(req), req.user.company),
+        dados: presentPlan(record, current, (await lines(req)), req.user.company),
       });
     } finally {
       busy.delete(companyId);
     }
   });
-  app.post("/api/projetos/:id/planos/manual", edit, (req, res) => {
-    writable(req);
-    const current = project(req);
+  app.post("/api/projetos/:id/planos/manual", edit, async (req, res) => {
+    (await writable(req));
+    const current = (await project(req));
     ensure(
       current.versao === req.body.projectVersion,
       "O projeto mudou. Recarregue.",
@@ -710,8 +703,8 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
       Array.isArray(req.body.boards) && req.body.boards.length <= 500,
       "Informe até 500 chapas.",
     );
-    const machine = store.list(company(req), "machine")[0];
-    const boards = req.body.boards.map((b) => {
+    const machine = (await store.list(company(req), "machine"))[0];
+    const boards = (await Promise.all(req.body.boards.map(async (b) => {
       v.object(b);
       ensure(
         Array.isArray(b.pieces) && b.pieces.length <= 500,
@@ -722,7 +715,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
         ["material", "scrap"].includes(b.source),
         "Origem de chapa inválida.",
       );
-      const stock = store.get(company(req), b.source, b.sourceId);
+      const stock = (await store.get(company(req), b.source, b.sourceId));
       ensure(
         b.source !== "scrap" || stock.status === "disponivel",
         "Retalho indisponível.",
@@ -733,35 +726,35 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
         stock: { ...stock, source: b.source },
         pieces: b.pieces,
       };
-    });
-    const checked = validatePlan({ boards, machine }, lines(req));
+    })));
+    const checked = validatePlan({ boards, machine }, (await lines(req)));
     checked.analysis = analyzeMaterials(
       checked,
-      lines(req),
-      store.list(company(req), "material"),
-      store.list(company(req), "scrap"),
+      (await lines(req)),
+      (await store.list(company(req), "material")),
+      (await store.list(company(req), "scrap")),
     );
     res.status(201).json({
-      dados: store.create(
+      dados: (await store.create(
         company(req),
         "plan",
         {
-          ...presentPlan(checked, current, lines(req), req.user.company),
+          ...presentPlan(checked, current, (await lines(req)), req.user.company),
           geradoEm: new Date().toISOString(),
           projetoSnapshot: snapshotProject(current),
-          pecasSnapshot: snapshotPieces(lines(req)),
+          pecasSnapshot: snapshotPieces((await lines(req))),
           projetoId: current.id,
           projectVersion: current.versao,
           status: "revisao",
           autor: req.user.name,
         },
         current.id,
-      ),
+      )),
     });
   });
-  app.put("/api/projetos/:id/planos/:planId", edit, (req, res) => {
-    const original = plan(req);
-    assertCurrent(req, original);
+  app.put("/api/projetos/:id/planos/:planId", edit, async (req, res) => {
+    const original = (await plan(req));
+    (await assertCurrent(req, original));
     ensure(
       !original.retalhosRegistrados,
       "Plano já produzido. Crie outro projeto para uma nova execução.",
@@ -776,8 +769,8 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
       "Plano mudou. Recarregue.",
       409,
     );
-    const materials = store.list(company(req), "material"),
-      scraps = store.list(company(req), "scrap");
+    const materials = (await store.list(company(req), "material")),
+      scraps = (await store.list(company(req), "scrap"));
     const boards = req.body.boards.map((b) => {
       v.object(b);
       ensure(
@@ -821,51 +814,51 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
         })),
       };
     });
-    const checked = validatePlan({ ...original, boards }, lines(req));
+    const checked = validatePlan({ ...original, boards }, (await lines(req)));
     // Indicadores e pesquisa de uma revisão automática não descrevem posições manuais novas.
-    checked.analysis = analyzeMaterials(checked, lines(req), materials, scraps);
+    checked.analysis = analyzeMaterials(checked, (await lines(req)), materials, scraps);
     checked.search = {
       metodo: "Revisão manual validada no servidor.",
       otimoGlobalComprovado: false,
     };
-    const result = store.transaction(() => {
-      releaseScraps(company(req), original);
+    const result = (await store.transaction(async () => {
+      (await releaseScraps(company(req), original));
       if (original.status === "aprovado")
-        store.update(
+        (await store.update(
           company(req),
           "plan",
           original.id,
           { ...original, status: "revisao" },
           original.versao,
-        );
-      return store.create(
+        ));
+      return (await store.create(
         company(req),
         "plan",
         {
-          ...presentPlan(checked, project(req), lines(req), req.user.company),
+          ...presentPlan(checked, (await project(req)), (await lines(req)), req.user.company),
           geradoEm: new Date().toISOString(),
-          pecasSnapshot: snapshotPieces(lines(req)),
+          pecasSnapshot: snapshotPieces((await lines(req))),
           status: "revisao",
           autor: req.user.name,
           origem: original.id,
         },
         req.params.id,
-      );
-    });
+      ));
+    }));
     res.status(201).json({ dados: result });
   });
-  app.post("/api/projetos/:id/planos/:planId/aprovar", edit, (req, res) => {
-    const record = plan(req);
-    assertCurrent(req, record);
+  app.post("/api/projetos/:id/planos/:planId/aprovar", edit, async (req, res) => {
+    const record = (await plan(req));
+    (await assertCurrent(req, record));
     ensure(record.versao === req.body.versao, "Plano mudou. Recarregue.", 409);
     ensure(
-      !store
-        .list(company(req), "plan", req.params.id)
-        .some((p) => p.retalhosRegistrados),
+      !(await (await store
+        .list(company(req), "plan", req.params.id))
+        .some((p) => p.retalhosRegistrados)),
       "Este projeto já teve a produção confirmada.",
       409,
     );
-    const currentMachine = store.list(company(req), "machine")[0];
+    const currentMachine = (await store.list(company(req), "machine"))[0];
     ensure(
       currentMachine.versao === record.machine.versao,
       "Regras de corte alteradas. Gere um novo plano.",
@@ -873,29 +866,29 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
     );
     for (const b of record.boards)
       if (b.stock.source === "material") {
-        const m = store.get(company(req), "material", b.stock.id);
+        const m = (await store.get(company(req), "material", b.stock.id));
         ensure(
           m.versao === b.stock.versao,
           "Cadastro da chapa alterado. Recalcule ou salve outra revisão.",
           409,
         );
       }
-    const checked = validatePlan(record, lines(req));
-    const result = store.transaction(() => {
-      for (const other of store.list(company(req), "plan", req.params.id))
+    const checked = validatePlan(record, (await lines(req)));
+    const result = (await store.transaction(async () => {
+      for (const other of (await store.list(company(req), "plan", req.params.id)))
         if (other.id !== record.id && other.status === "aprovado") {
-          releaseScraps(company(req), other);
-          store.update(
+          (await releaseScraps(company(req), other));
+          (await store.update(
             company(req),
             "plan",
             other.id,
             { ...other, status: "revisao" },
             other.versao,
-          );
+          ));
         }
       for (const b of checked.boards)
         if (b.stock.source === "scrap") {
-          const current = store.get(company(req), "scrap", b.stock.id);
+          const current = (await store.get(company(req), "scrap", b.stock.id));
           ensure(
             current.status === "disponivel" ||
               (current.status === "reservado" &&
@@ -919,15 +912,15 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
             "O retalho foi alterado. Recalcule.",
             409,
           );
-          store.update(
+          (await store.update(
             company(req),
             "scrap",
             current.id,
             { ...current, status: "reservado", reservadoPor: record.id },
             current.versao,
-          );
+          ));
         }
-      return store.update(
+      return (await store.update(
         company(req),
         "plan",
         record.id,
@@ -938,33 +931,33 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
           aprovadoEm: new Date().toISOString(),
         },
         record.versao,
-      );
-    });
+      ));
+    }));
     res.json({
-      dados: presentPlan(result, project(req), lines(req), req.user.company),
+      dados: presentPlan(result, (await project(req)), (await lines(req)), req.user.company),
     });
   });
-  app.post("/api/projetos/:id/planos/:planId/liberar", edit, (req, res) => {
-    const record = plan(req);
+  app.post("/api/projetos/:id/planos/:planId/liberar", edit, async (req, res) => {
+    const record = (await plan(req));
     ensure(!record.retalhosRegistrados, "Plano já produzido.", 409);
-    const result = store.transaction(() => {
-      releaseScraps(company(req), record);
-      return store.update(
+    const result = (await store.transaction(async () => {
+      (await releaseScraps(company(req), record));
+      return (await store.update(
         company(req),
         "plan",
         record.id,
         { ...record, status: "revisao" },
         req.body.versao,
-      );
-    });
+      ));
+    }));
     res.json({ dados: result });
   });
-  app.get("/api/projetos/:id/planos/:planId/relatorio", (req, res) => {
-    const record = plan(req),
+  app.get("/api/projetos/:id/planos/:planId/relatorio", async (req, res) => {
+    const record = (await plan(req)),
       report = buildReport(
         record,
-        record.projetoSnapshot || project(req),
-        lines(req),
+        record.projetoSnapshot || (await project(req)),
+        (await lines(req)),
         req.user.company,
       );
     ensure(
@@ -977,11 +970,11 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
   app.get(
     "/api/projetos/:id/planos/:planId/relatorio.pdf",
     async (req, res) => {
-      const record = plan(req),
+      const record = (await plan(req)),
         report = buildReport(
           record,
-          record.projetoSnapshot || project(req),
-          lines(req),
+          record.projetoSnapshot || (await project(req)),
+          (await lines(req)),
           req.user.company,
         );
       ensure(
@@ -997,19 +990,19 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
     },
   );
   app.get("/api/projetos/:id/planos/:planId/etiquetas.pdf", async (req, res) => {
-    const record = plan(req);
+    const record = (await plan(req));
     ensure(Array.isArray(record.pecasSnapshot) && record.pecasSnapshot.length,
       "Este plano antigo não preservou a ficha original das peças. Gere uma nova revisão para obter etiquetas.", 409);
     const report = buildReport(
-      record, record.projetoSnapshot || project(req), lines(req), req.user.company,
+      record, record.projetoSnapshot || (await project(req)), (await lines(req)), req.user.company,
     );
     ensure(report, "Este plano antigo não tem o desenho completo. Gere outro plano.", 409);
     const pdf = await renderLabelsPdf(report);
     res.type("application/pdf").attachment(`etiquetas-${record.id}.pdf`).send(pdf);
   });
-  app.get("/api/projetos/:id/planos/:planId/exportar", (req, res) => {
-    const record = plan(req);
-    assertCurrent(req, record);
+  app.get("/api/projetos/:id/planos/:planId/exportar", async (req, res) => {
+    const record = (await plan(req));
+    (await assertCurrent(req, record));
     ensure(
       record.status === "aprovado",
       "Aprove o plano antes de exportar.",
@@ -1018,8 +1011,8 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
     res.attachment(`plano-${record.id}.json`).json({
       ...presentPlan(
         record,
-        record.projetoSnapshot || project(req),
-        lines(req),
+        record.projetoSnapshot || (await project(req)),
+        (await lines(req)),
         req.user.company,
       ),
       formato: "plano-interno-corte-oficina-v1",
@@ -1027,9 +1020,9 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
         "Arquivo de revisão. Exportação Titanium .lote pendente de validação.",
     });
   });
-  app.post("/api/projetos/:id/planos/:planId/retalhos", edit, (req, res) => {
-    const record = plan(req);
-    assertCurrent(req, record);
+  app.post("/api/projetos/:id/planos/:planId/retalhos", edit, async (req, res) => {
+    const record = (await plan(req));
+    (await assertCurrent(req, record));
     ensure(record.versao === req.body.versao, "Plano mudou. Recarregue.", 409);
     ensure(record.status === "aprovado", "Aprove o plano primeiro.", 409);
     ensure(
@@ -1042,23 +1035,23 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
       409,
     );
     v.text(req.body.local, "Local");
-    const result = store.transaction(() => {
+    const result = (await store.transaction(async () => {
       const generated = [];
       for (const b of record.boards) {
         if (b.stock.source === "scrap") {
-          const old = store.get(company(req), "scrap", b.stock.id);
+          const old = (await store.get(company(req), "scrap", b.stock.id));
           ensure(
             old.reservadoPor === record.id && old.status === "reservado",
             "Reserva do retalho foi alterada.",
             409,
           );
-          store.update(
+          (await store.update(
             company(req),
             "scrap",
             old.id,
             { ...old, status: "utilizado" },
             old.versao,
-          );
+          ));
         }
         for (const r of b.retalhos)
           if (
@@ -1066,7 +1059,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
             Math.max(r.w, r.h) >= record.machine.minimoRetalhoComprimento
           ) {
             generated.push(
-              store.create(company(req), "scrap", {
+              (await store.create(company(req), "scrap", {
                 fornecedor: b.stock.fornecedor || "",
                 linha: b.stock.linha || "",
                 descricaoMaterial: b.stock.descricaoMaterial || "",
@@ -1084,17 +1077,17 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
                 origem: record.id,
                 origemPlanoId: record.id,
                 origemProjetoId: req.params.id,
-                origemProjeto: project(req).nome,
-                origemPedido: project(req).pedido,
+                origemProjeto: (await project(req)).nome,
+                origemPedido: (await project(req)).pedido,
                 origemChapa: b.id,
                 origemChapaNumero: record.boards.indexOf(b) + 1,
                 origemRetalhoId:
                   r.id || `${b.id}:r${b.retalhos.indexOf(r) + 1}`,
-              }),
+              })),
             );
           }
       }
-      store.update(
+      (await store.update(
         company(req),
         "plan",
         record.id,
@@ -1108,9 +1101,9 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers }) 
           })),
         },
         req.body.versao,
-      );
+      ));
       return generated;
-    });
+    }));
     res.status(201).json({ dados: result });
   });
   return { close: () => Promise.all([...workers].map((w) => w.terminate())) };

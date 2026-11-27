@@ -1,3 +1,4 @@
+import { pieceShapes } from "../public/domain.js";
 import { ensure } from "./errors.js";
 import { expandPieces, groupKey } from "./validation.js";
 const EPS = 0.000001;
@@ -287,14 +288,8 @@ export function validatePlan(plan, lines, { improveCuts = true } = {}) {
         [p.x, p.y, p.w, p.h].every(Number.isFinite),
         "Coordenada ou dimensão inválida.",
       );
-      const normal =
-        equal(p.w, original.largura) && equal(p.h, original.comprimento);
-      const rotated =
-        original.giroPermitido &&
-        equal(p.h, original.largura) &&
-        equal(p.w, original.comprimento);
       ensure(
-        normal || rotated,
+        pieceShapes(original).some(shape => equal(p.w, shape.w) && equal(p.h, shape.h)),
         `Medida ou giro inválido na peça ${original.codigo}.`,
       );
       ensure(

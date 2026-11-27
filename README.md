@@ -1,4 +1,4 @@
-# Corte Oficina 1.4.1 - piloto funcional
+# Corte Oficina 1.6.0 - piloto funcional
 
 Consulte o [guia de login, recuperação por e-mail e Google](docs/ACESSO.md).
 
@@ -13,6 +13,20 @@ A correção 1.2.2 troca a imagem inexistente `javascript-node:1-24-bookworm` po
 A versão 1.3.0 acrescenta a conferência de lotes Titanium e etiquetas individuais em PDF. Não muda o banco nem ativa comandos da máquina.
 
 A versão 1.3.2 acrescenta alternativas por faixas horizontais e verticais, para concentrar peças e preservar uma sobra inteira maior. Elas são comparadas com a busca anterior e com o plano base; só substituem um resultado se o objetivo por material melhorar. A quantidade de chapas e as regras de material/veio continuam prioritárias. Não há promessa de ótimo global.
+
+## Hospedagem na versão 1.6.0
+
+A versão inclui armazenamento PostgreSQL para Supabase, mantendo SQLite no desenvolvimento, e proxy de API no Cloudflare Pages para preservar o login no mesmo endereço. O otimizador e os PDFs continuam no servidor Node.js. O cadastro pode exigir convite privado.
+
+O [guia de publicação](docs/PUBLICACAO.md) descreve banco, migração dos dados, servidor e Pages. A suíte tem 70 testes aprovados, incluindo PostgreSQL embarcado, importação XML, relatórios, produção, isolamento, proxy e migração do SQLite. As credenciais de produção e a publicação final dependem da configuração das contas de hospedagem.
+
+## Atualização 1.5.0
+
+A posição exigida da peça passa a ser independente da permissão de giro. No perfil Pontual, Y exige posição a 90° e N exige 0°, conforme a correspondência observada no PDF Vet Care. A interpretação exige conferência da oficina antes da produção. Veja [orientação e resultados da conferência](docs/ORIENTACAO-E-CONFERENCIA.md).
+
+O editor e o PDF reservam espaço para cotas e limitam textos à área da peça. O campo de posição acompanha a grade responsiva do formulário. A suíte tem 63 testes aprovados. A auditoria visual completa em navegador não concluiu neste ambiente e precisa ser executada na instalação.
+
+As ferramentas locais `qa/conferir-xml.mjs` e `qa/auditar-lote.mjs` tornam as conferências reproduzíveis. O [roteiro da integração Titanium](docs/HOMOLOGACAO-TITANIUM.md) registra a estrutura conhecida e a validação ainda necessária. A comparação final com o Promob permanece pendente de equivalência dos dados e estoque.
 
 ## Executar
 
@@ -39,13 +53,13 @@ As peças importadas e as chapas ficam persistidas no banco. Sair para outra tel
 
 ## Convenção dos cadastros da Pontual (1.3.1)
 
-O administrador seleciona **Regras de corte → Convenção dos nomes dos materiais → Pontual** e salva. A configuração fica somente na empresa atual. Outras empresas continuam usando os nomes literais por padrão.
+O administrador seleciona **Regras de corte → Convenção dos cadastros e orientação XML → Pontual** e salva. A configuração fica somente na empresa atual. Outras empresas continuam usando os nomes literais por padrão.
 
 - **Rosa** é o código interno para **branco de uma face**. O sistema mostra esse significado junto ao nome original. Não renomeia para Branco nem mistura com um cadastro genérico de branco/duas faces.
 - **ISOPOR** é o apelido do cadastro de chapa com formato especial, mais larga e mais curta. Não é uma declaração de que o material seja EPS. No lote real recebido, esse cadastro mede 2440 × 2150 × 18 mm; outros arquivos podem ter outra medida. As dimensões sempre vêm do arquivo/cadastro, sem uma medida fixa vinculada ao apelido.
 - A conferência distingue nomes operacionais conhecidos de diferenças sem interpretação e mostra quando o formato da chapa no XML e no lote é diferente. O tipo vazio do lote permanece vazio; o perfil não presume composição ou número de faces para um Branco genérico.
 - Os planos novos preservam esse perfil junto às regras. Relatórios e etiquetas podem mostrar o significado sem alterar os nomes originais. As revisões antigas conservam suas próprias regras. Salvar a configuração muda a revisão do perfil, exigindo nova revisão de plano para aprovar trabalhos ainda não produzidos.
-- A interpretação não modifica os tamanhos do catálogo, não importa a chapa do lote nem libera giro automaticamente. O otimizador usa as dimensões físicas cadastradas em Chapas; confirme/cadastre o formato especial correto antes de calcular. Materiais e formatos não são substituídos silenciosamente.
+- A orientação XML Y/N é interpretada somente no perfil Pontual, com posição exigida independente do giro adicional. Confira os detalhes no guia da versão 1.5.0. A interpretação não modifica os tamanhos do catálogo, não importa a chapa do lote nem libera giro automaticamente. O otimizador usa as dimensões físicas cadastradas em Chapas; confirme/cadastre o formato especial correto antes de calcular. Materiais e formatos não são substituídos silenciosamente.
 
 ## Conferir lote e imprimir etiquetas
 
@@ -158,7 +172,7 @@ Banco com transações e versões para evitar sobrescrever mudanças de outro us
 
 ## Verificação e limites
 
-57 testes automáticos, incluindo fluxo das telas com servidor real, ida/volta ao projeto, histórico incompleto, catálogo, reaproveitamento de sobras, PDF e conservação da área. O XML particular foi conferido localmente: 43 linhas, 104 unidades e 9 materiais. Ele não acompanha o pacote.
+60 testes automáticos, incluindo fluxo das telas com servidor real, ida/volta ao projeto, histórico incompleto, catálogo, reaproveitamento de sobras, PDF e conservação da área. O XML particular foi conferido localmente: 43 linhas, 104 unidades e 9 materiais. Ele não acompanha o pacote.
 
 Limites: 500 unidades por projeto, XML até 2 MB, JSON HTTP até 5 MB e um cálculo por empresa por vez.
 

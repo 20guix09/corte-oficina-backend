@@ -2,6 +2,7 @@ import express from "express";
 import { registerApi } from "./routes/api.js";
 import { fileURLToPath } from "node:url";
 import { openStore } from "./db.js";
+import { asyncSqliteStore } from "./repositories/async-store.js";
 import { ApiError, ensure } from "./errors.js";
 import * as v from "./validation.js";
 
@@ -10,11 +11,17 @@ export function createSystem({
   secureCookie = false,
   appOrigin = "",
   providers = {},
+  store: suppliedStore,
+  registrationToken = "",
+  proxyToken = "",
+  trustProxy = false,
 } = {}) {
-  const store = openStore(dbPath),
+  const store = suppliedStore || openStore(dbPath),
+    apiStore = suppliedStore || asyncSqliteStore(store),
     app = express();
   const expectedOrigin = appOrigin ? new URL(appOrigin).origin : null;
   app.disable("x-powered-by");
+  app.set("trust proxy", trustProxy);
   app.use((req, res, next) => {
     res.set({
       "X-Content-Type-Options": "nosniff",
@@ -22,7 +29,11 @@ export function createSystem({
       "Content-Security-Policy":
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
     });
-    if (req.path.startsWith("/api")) res.set("Cache-Control", "no-store");
+    if (req.path.startsWith("/api")) {
+      res.set("Cache-Control", "no-store");
+      if (proxyToken && req.get("x-corte-proxy-token") !== proxyToken)
+        return res.status(403).json({ erro: "Acesse pelo endereço do sistema." });
+    }
     if (
       !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
       req.headers.origin
@@ -54,8 +65,14 @@ export function createSystem({
     next();
   });
   app.get("/health", (req, res) =>
-    res.json({ status: "ok", versao: "1.4.1-piloto", armazenamento: "sqlite" }),
+    res.json({ status: "ok", versao: "1.6.0-piloto", armazenamento: apiStore.kind }),
   );
+  app.get("/ready", async (req, res) => {
+    try {
+      await apiStore.db.prepare("SELECT 1 AS ready").get();
+      res.json({status:"ok",armazenamento:apiStore.kind});
+    } catch { res.status(503).json({status:"indisponivel"}); }
+  });
   const attempts = new Map();
   app.use("/api/auth", (req, res, next) => {
     if (!(req.method === "POST" && ["/login", "/register", "/forgot", "/reset"].includes(req.path)) && req.path !== "/google/start")
@@ -78,7 +95,7 @@ export function createSystem({
         .json({ erro: "Muitas tentativas. Aguarde 15 minutos." });
     next();
   });
-  const api = registerApi(app, store, { secureCookie, appOrigin:expectedOrigin, providers });
+  const api = registerApi(app, apiStore, { secureCookie, appOrigin:expectedOrigin, providers, registrationToken });
   app.use("/api", (req, res) =>
     res.status(404).json({ erro: "Rota não encontrada." }),
   );
@@ -89,6 +106,8 @@ export function createSystem({
       return res
         .status(error.status)
         .json({ erro: error.message, detalhes: error.details });
+    if (error.code === "23505")
+      return res.status(409).json({ erro: "Cadastro já existente. Recarregue e tente novamente." });
     if (error.type === "entity.parse.failed")
       return res.status(400).json({ erro: "JSON inválido." });
     if (error.type === "entity.too.large")
@@ -103,7 +122,7 @@ export function createSystem({
     store,
     close: async () => {
       await api.close();
-      store.db.close();
+      await apiStore.db.close();
     },
   };
 }

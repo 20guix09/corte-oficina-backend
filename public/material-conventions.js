@@ -1,8 +1,8 @@
 // Convenções operacionais são opt-in por empresa. Não modificam a identidade do material.
 const normalized = value => String(value || "").normalize("NFC").trim().replace(/\s+/g," ").toLocaleLowerCase("pt-BR");
 export const CADASTRO_PROFILES = [
-  ["literal", "Usar os nomes literais dos arquivos"],
-  ["pontual", "Pontual: Rosa = branco de uma face; ISOPOR = formato especial"],
+  ["literal", "Padrão · nomes literais e orientação conservadora"],
+  ["pontual", "Pontual · cadastros e posição XML Y/N"],
 ];
 export function materialConvention(material, profile = "literal") {
   if (profile !== "pontual") return null;

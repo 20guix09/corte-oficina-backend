@@ -9,8 +9,8 @@ const dimension = (value, fallback) => {
   return Number.isFinite(n) && n > 30 && n <= 100000 ? n : fallback;
 };
 // Deve ser chamado dentro da transação da importação/preparação.
-export function ensureCatalog(store, company, lines) {
-  const catalog = store.list(company, "material"),
+export async function ensureCatalog(store, company, lines) {
+  const catalog = (await store.list(company, "material")),
     mapping = new Map();
   let created = 0,
     reused = 0;
@@ -30,16 +30,16 @@ export function ensureCatalog(store, company, lines) {
       if (stock.giroPadrao === undefined)
         additions.giroPadrao = whiteRotationRule(p);
       if (Object.keys(additions).length)
-        stock = store.update(
+        stock = (await store.update(
           company,
           "material",
           stock.id,
           { ...stock, ...additions },
           stock.versao,
-        );
+        ));
       reused++;
     } else {
-      stock = store.create(company, "material", {
+      stock = (await store.create(company, "material", {
         ...material({
           material: p.material,
           acabamento: p.acabamento,
@@ -62,7 +62,7 @@ export function ensureCatalog(store, company, lines) {
           p.chapaXml?.comprimento && p.chapaXml?.largura
             ? "xml"
             : "padrao-oficina",
-      });
+      }));
       catalog.push(stock);
       created++;
     }

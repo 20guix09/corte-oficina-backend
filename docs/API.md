@@ -9,7 +9,7 @@ Sucesso retorna normalmente `{ "dados": ... }`. `POST` de criação retorna 201;
 | Método   | Rota                 | Corpo / finalidade                                                        |
 | -------- | -------------------- | ------------------------------------------------------------------------- |
 | GET      | `/health`            | Saúde do processo, sem autenticação                                       |
-| POST     | `/api/auth/register` | `nome, empresa, email, senha`; cria empresa e administrador               |
+| POST     | `/api/auth/register` | `nome, empresa, email, senha, confirmar, termos: true`; cria empresa e administrador               |
 | POST     | `/api/auth/login`    | `email, senha`                                                            |
 | GET      | `/api/auth/me`       | Usuário e empresa atuais                                                  |
 | POST     | `/api/auth/logout`   | Encerra sessão                                                            |
@@ -18,10 +18,10 @@ Sucesso retorna normalmente `{ "dados": ... }`. `POST` de criação retorna 201;
 | GET | `/api/auth/options` | Disponibilidade dos provedores e etapa de vínculo em andamento |
 | GET | `/api/auth/google/start` e `/api/auth/google/callback` | Início e retorno da autorização |
 | POST | `/api/auth/forgot` | Solicita link por e-mail com `email` |
-| POST | `/api/auth/reset` | Consome `token` de uso único e define `senha` |
+| POST | `/api/auth/reset` | Consome `token` de uso único e define `senha` com `confirmar` idêntica |
 | POST | `/api/equipe/:id/recuperar` | Administrador gera um link para um colaborador da sua empresa |
 
-Cadastro aceita `telefone` e `termos` (booleano). A interface exige o aceite. Chamadas de clientes anteriores que omitem esse campo preservam o valor como desconhecido. O login aceita `lembrar: true` para uma sessão de 30 dias. Cadastro e login podem concluir um vínculo Google previamente autorizado pelo mesmo navegador.
+Cadastro e redefinição exigem confirmação idêntica da senha. Cadastro exige aceite explícito com `termos: true`. Nome e empresa aceitam até 120 caracteres, e-mail até 180 e senha até 128. Os valores obrigatórios são verificados com trim, e a senha deve ter pelo menos 10 caracteres após trim. Telefone é opcional e, quando informado, deve ter DDD e 10 ou 11 dígitos. Não existe campo CNPJ nesta versão. Clientes API anteriores devem enviar os campos novos ao criar contas ou redefinir senhas. O login aceita `lembrar: true` para uma sessão de 30 dias. Cadastro e login podem concluir um vínculo Google previamente autorizado pelo mesmo navegador.
 
 ## Projetos e peças
 
@@ -32,7 +32,7 @@ Cadastro aceita `telefone` e `termos` (booleano). A interface exige o aceite. Ch
 | GET/POST       | `/api/projetos/:id/pecas`           | Listar / cadastrar peça                                                                                 |
 | PUT/DELETE     | `/api/projetos/:id/pecas/:pieceId`  | Editar / excluir peça                                                                                   |
 | POST           | `/api/projetos/:id/importar`        | `{ xml, versao, substituir: true }`; cadastra/reutiliza chapas automaticamente                          |
-| POST           | `/api/projetos/:id/preparar-chapas` | `{}`; prepara catálogo de projetos existentes e aplica migração de giro padrão legado quando necessário |
+| POST           | `/api/projetos/:id/preparar-chapas` | `{}`; prepara catálogo e migra a posição Y/N no perfil Pontual, preservando edições manuais e projetos produzidos |
 
 `PUT` exige `versao` no corpo. `DELETE` exige `?versao=NUMERO`. Edição de peça envia a ficha completa. Exemplo:
 
@@ -46,6 +46,7 @@ Cadastro aceita `telefone` e `termos` (booleano). A interface exige o aceite. Ch
   "quantidade": 2,
   "material": "MDF",
   "acabamento": "Branco",
+  "rotacaoFixa": 0,
   "giroPermitido": false,
   "bordas": "Conferir projeto"
 }
@@ -103,3 +104,15 @@ Não existe endpoint de exportação `.lote` nem um endpoint de execução de m�
 O endpoint `titanium/analisar` usa exclusivamente o perfil persistido da empresa; não aceita substituição por parâmetro do cliente. A resposta inclui `perfilCadastros`, interpretação textual dos materiais, `nomesOperacionaisExplicados`, `divergenciasNaoExplicadas` e, nas correspondências, `formatoProjeto`, `formatoLote`, `formatoDiferente` e `nomeOperacionalExplicado`. `materialConfere` continua representando a comparação literal; uma explicação operacional não libera a execução.
 
 A busca 1.3.2 acrescenta até oito alternativas por faixas por material, dentro do mesmo limite de tempo. `search.alternativasPorFaixas` informa quantas foram testadas; `tentativas` inclui essas alternativas. `tentativasPorMaterial` continua representando o limite configurado das ordenações anteriores. `analysis.grupos[].maiorSobra` permite conferir a concentração de sobras por tipo, sem confundir com o maior retalho global de outro material.
+
+## Orientação da peça na 1.5.0
+
+`rotacaoFixa` aceita 0 ou 90 e usa 0 quando omitido. Define a posição inicial a partir das medidas originais. `giroPermitido` habilita a outra posição. O servidor valida as posições com a mesma regra do editor e do otimizador. Edição manual pela API marca a origem de giro como manual.
+
+A importação usa o perfil persistido da empresa. No perfil Pontual, `PLATECUTTINGROTATE` Y resulta em `rotacaoFixa: 90` e N em 0, ambos com giro adicional bloqueado. Veja [a evidência e os limites dessa convenção](ORIENTACAO-E-CONFERENCIA.md). `preparar-chapas` retorna `pecasAtualizadas`, incrementando a revisão do projeto apenas quando atualizar peças. Os históricos mantêm seus snapshots.
+
+## Hospedagem 1.6.0
+
+`GET /health` informa `armazenamento` sqlite ou postgres. `GET /ready` verifica uma consulta ao banco e retorna 503 quando indisponível. As duas rotas não exigem sessão. A API exige `X-Corte-Proxy-Token` quando PROXY_TOKEN está configurado. A Pages Function acrescenta o segredo no servidor e preserva o cookie no domínio das telas.
+
+`auth/options` informa `registrationRestricted`. Quando REGISTRATION_TOKEN estiver configurado, `auth/register` exige `convite` com esse código, retornando 403 quando ausente ou incorreto. O código nunca acompanha a resposta pública.

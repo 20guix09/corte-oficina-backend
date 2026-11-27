@@ -40,7 +40,7 @@ test("formulário valida campos, confirma senha, formata telefone e envia o acei
   v.fill("email","teste@example.test"); v.fill("confirmar","senha-exemplo"); v.el("[name=termos]").checked=true;
   await v.submit();
   assert.equal(v.calls[0].body.termos,true);
-  assert.equal(v.calls[0].body.confirmar,undefined);
+  assert.equal(v.calls[0].body.confirmar,"senha-exemplo");
   assert.equal(v.boots(),1);
 });
 
@@ -63,4 +63,21 @@ test("cadastro Google mantém a identidade verificada; login distingue computado
   v.el("[data-mode=login]").click();
   v.el("[name=lembrar]").click();
   assert.match(v.el(".google-entry").href,/remember=1/);
+});
+
+test("formulário bloqueia envio duplicado e troca de tela limpa os erros", async t => {
+  const v=await view(t);
+  assert.equal(v.el('.pilot-status'),null);
+  assert.equal(v.el('.product-status').textContent,'Speed Nexus');
+  v.fill('email','inválido'); await v.submit();
+  assert.match(v.el('#msg-email').textContent,/válido/);
+  v.el('#toggle-auth').click();
+  assert.equal(v.el('#msg-email').textContent,'');
+  v.fill('nome','Teste');v.fill('empresa','Oficina');v.fill('email','teste@example.test');
+  v.fill('senha','senha-exemplo');v.fill('confirmar','senha-exemplo');v.el('[name=termos]').checked=true;
+  v.el('[data-eye=senha]').click();v.el('[data-eye=senha]').click();
+  assert.equal(v.el('[name=senha]').type,'password');
+  await Promise.all([v.submit(),v.submit()]);
+  assert.equal(v.calls.length,1);
+  assert.equal(v.boots(),1);
 });

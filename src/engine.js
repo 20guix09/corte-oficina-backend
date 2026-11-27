@@ -1,3 +1,4 @@
+import { pieceShapes } from "../public/domain.js";
 import { ensure } from "./errors.js";
 import { expandPieces, groupKey } from "./validation.js";
 import { useful, validatePlan } from "./cuts.js";
@@ -74,13 +75,7 @@ const compareRank = (a, b) => {
   return 0;
 };
 function candidatesFor(board, slot, index, p, machine, trial, newStock = null, stripAxis = null) {
-  const shapes = [
-      { w: p.largura, h: p.comprimento },
-      ...(p.giroPermitido && !equal(p.largura, p.comprimento)
-        ? [{ w: p.comprimento, h: p.largura }]
-        : []),
-    ],
-    result = [];
+  const shapes = pieceShapes(p), result = [];
   for (const shape of shapes)
     for (const axis of ["x", "y"]) {
       const free = splitSlot(slot, shape.w, shape.h, axis, machine);

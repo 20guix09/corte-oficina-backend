@@ -1,4 +1,4 @@
-# Atualizar para a versão 1.4.1 sem perder a conta
+# Atualizar para a versão 1.6.0 sem perder a conta
 
 1. Pare o servidor com **Ctrl+C** e faça uma cópia privada da pasta `data`.
 2. Extraia o pacote e copie os arquivos atualizados para a mesma pasta do repositório. `package.json` precisa ficar na raiz. Enviar somente o ZIP ao GitHub não atualiza o código executado.
@@ -15,6 +15,24 @@ npm run dev
 
 O servidor acrescenta tabelas de acesso ao SQLite ao iniciar. Para habilitar Google e recuperação por e-mail, consulte [Acesso da oficina](docs/ACESSO.md).
 
+## Hospedagem na 1.6.0
+
+Para usar Supabase e Cloudflare Pages, siga [PUBLICACAO.md](docs/PUBLICACAO.md). O banco local continua sendo usado enquanto DATABASE_URL estiver vazia. Copiar o código atualizado não transfere os dados automaticamente para a nuvem. O script de migração preserva IDs e revisões e recusa um destino que já tenha empresas.
+
+O modo de produção exige PostgreSQL, origem pública, cookie seguro e segredos de proxy e convite. O guia explica cada variável nova. A suíte desta entrega tem 70 testes aprovados.
+
+## Orientação XML na 1.5.0
+
+Em **Regras de corte**, selecione **Pontual** em **Convenção dos cadastros e orientação XML**. No projeto, use **Ver chapas do XML**, confira a posição exigida das peças e gere uma nova revisão. Y será interpretado como posição inicial a 90° e N como 0°, sem liberar giro adicional. Essa convenção foi inferida do PDF Vet Care e precisa de conferência da oficina antes da produção. As alterações manuais e revisões históricas são preservadas.
+
+Leia [ORIENTACAO-E-CONFERENCIA.md](docs/ORIENTACAO-E-CONFERENCIA.md) para repetir o cálculo e entender as diferenças que ainda impedem uma comparação equivalente com o Promob. A versão inclui ferramentas locais de leitura e diagnóstico Titanium, descritas em [HOMOLOGACAO-TITANIUM.md](docs/HOMOLOGACAO-TITANIUM.md).
+
+Foram aprovados 63 testes automáticos. O ensaio visual completo em navegador permanece pendente, pois o navegador de teste não iniciou neste ambiente. Não foram acrescentadas variáveis de ambiente.
+
+## Validação de acesso na 1.4.2
+
+Frontend e backend compartilham as regras de cadastro. A API passa a exigir confirmar e termos: true no cadastro, e confirmar na redefinição de senha. Atualize todos os arquivos do pacote juntos. Contas existentes continuam usando o mesmo login. A apresentação de entrada usa a marca Speed Nexus, com o estado da integração informado na página de informações.
+
 ## Correção da instalação na 1.4.1
 
 O pacote anterior alterou referências transitivas no package-lock.json durante a atualização da versão do aplicativo. Isso causava o erro ETARGET para brotli. Copie package.json e package-lock.json desta versão juntos e execute npm ci novamente.
@@ -27,7 +45,7 @@ Para aplicar em um plano já salvo, abra-o e use **Melhorar este plano**. A alte
 
 ## Convenção dos nomes da Pontual
 
-Depois de atualizar, entre como administrador, abra **Regras de corte**, selecione **Pontual** em **Convenção dos nomes dos materiais desta empresa** e salve. Rosa será identificado como branco de uma face, e ISOPOR como cadastro de formato especial. As dimensões reais e os nomes originais são preservados. Outras empresas não recebem essa interpretação automaticamente.
+Depois de atualizar, entre como administrador, abra **Regras de corte**, selecione **Pontual** em **Convenção dos cadastros e orientação XML** e salve. Rosa será identificado como branco de uma face, e ISOPOR como cadastro de formato especial. As dimensões reais e os nomes originais são preservados. Outras empresas não recebem essa interpretação automaticamente.
 
 Na conferência do `.lote`, os nomes conhecidos aparecem explicados e o formato da chapa é comparado ao XML quando disponível. Isso não cadastra o formato no estoque: ajuste o tipo de chapa correto em **Chapas** antes de otimizar. Não altere um cadastro de outra chapa para reaproveitar o nome.
 

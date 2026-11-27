@@ -28,6 +28,7 @@ test(
         env: {
           ...process.env,
           DB_PATH: join(temp, "test.sqlite"),
+          DATABASE_URL: "", NODE_ENV: "test", PROXY_TOKEN: "", REGISTRATION_TOKEN: "",
           APP_ORIGIN: "",
           COOKIE_SECURE: "false",
         },
@@ -76,7 +77,7 @@ test(
             nome: "Teste",
             empresa: "Oficina teste",
             email: "watch@example.test",
-            senha: "teste-watch-1234",
+            senha: "teste-watch-1234", confirmar: "teste-watch-1234", termos: true,
           })
         ).status,
         201,

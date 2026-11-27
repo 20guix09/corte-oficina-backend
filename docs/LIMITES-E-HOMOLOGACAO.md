@@ -23,7 +23,7 @@ Não renomear JSON ou um arquivo qualquer para `.lote`. Um arquivo sintaticament
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | Chapa 2750 × 1830 mm                | Medida confirmada nesta revisão; importação lê o XML e preserva cadastros existentes                                   |
 | Refilos de 15 mm por lado           | Configuráveis; confirmar se a medida inclui a serra e o procedimento real                                              |
-| Kerf                                | Default de 5 mm da foto; relatos de 4–4,5 mm precisam ser conciliados                                                  |
+| Kerf                                | Padrão de 5 mm confirmado no novo print da oficina. Configurar o valor real do trabalho                                                  |
 | Corte máximo 2800 mm                | Validado como extensão passante do bloco; conferir especificação real                                                  |
 | 6 fases                             | Limita mudanças de eixo em cada ramo da árvore; não confundir com número total de cortes                               |
 | Refilo interno de 5 mm              | Não implementado como reserva adicional                                                                                |
@@ -31,7 +31,7 @@ Não renomear JSON ou um arquivo qualquer para `.lote`. Um arquivo sintaticament
 | Pinças, apoio e retalhos minúsculos | Limites físicos não modelados; exigem verificação do operador                                                          |
 | Empilhamento de 60 mm               | Não há otimização nem programa de empilhamento                                                                         |
 | Acabamento manual em outra serra    | Não existe roteiro separado de acabamentos manuais                                                                     |
-| Veio / desenho                      | Giro por regra de material, com Branco liso permitido pela regra da oficina; continuidade entre peças não implementada |
+| Veio / desenho | Posição exigida independente do giro adicional. O perfil Pontual usa Y a 90° e N a 0°, por inferência do PDF Vet Care. Confirmar a direção física com a oficina. Continuidade entre peças não implementada |
 
 A sequência lista cortes internos. Os cortes para executar os refilos externos não fazem parte da árvore nem da contagem exibida. A posição exibida é global no desenho, não uma instrução pronta para digitar no painel.
 
@@ -53,7 +53,12 @@ O cadastro de empresas é aberto na instalação. Para uma instalação restrita
 
 ## Verificação feita nesta entrega
 
-- 57 testes automáticos, incluindo servidor, autenticação/perfis, isolamento de empresas, reabertura do banco e navegação do editor com servidor real.
+A conferência 1.5.0 concluiu o fluxo real do Vet Care com 263 unidades. O [registro da conferência](ORIENTACAO-E-CONFERENCIA.md) descreve as condições e divergências. A auditoria visual completa desta versão não concluiu porque o navegador de teste não iniciou no ambiente. As inspeções em navegador mencionadas abaixo pertencem às revisões anteriores. O relatório PDF atualizado foi renderizado para inspeção local.
+
+A suíte verifica a posição fixa de 90°, a rejeição da orientação inválida, a restrição por perfil de empresa, a migração idempotente das peças, a preservação de alterações manuais e a ficha do plano histórico.
+
+
+- 70 testes automáticos, incluindo servidor, autenticação/perfis, isolamento de empresas, reabertura do banco e navegação do editor com servidor real.
 - Testes de importação, rejeição de XML inválido/DTD e preservação das quantidades.
 - Cálculo com kerf, refilos, orientação, fases, alcance e conservação da área.
 - Edição inválida rejeitada, controle de versões, reservas e registro único de sobras.
@@ -64,3 +69,7 @@ O cadastro de empresas é aberto na instalação. Para uma instalação restrita
 Os testes de DOM, incluindo o fluxo com servidor real, não substituem ensaio de arraste em vários dispositivos. O teste de arraste no navegador usou uma demonstração pública com os mesmos módulos do editor; o fluxo autenticado foi conferido por DOM e HTTP real. Foi testada a leitura e conferência de `.lote`; não houve geração/execução desses comandos, ensaio de carga ou homologação física. O XML particular foi usado apenas na conferência local e não está incluído no pacote.
 
 - Nesta revisão: testes do leitor Titanium com dados inválidos e pedidos diferentes, comparação sem alteração de estoque/projeto, PDFs de etiquetas, preservação do histórico, acesso por empresa/perfil e formulário com HTTP real. A conferência foi inspecionada no navegador com exemplo fictício; etiquetas foram renderizadas e contadas por página. A impressão física não foi testada.
+
+## Hospedagem 1.6.0
+
+A migração para PostgreSQL, a transferência do SQLite e o proxy de API estão incluídos. Leia PUBLICACAO.md. A suíte executa PostgreSQL embarcado com SQL e RLS reais, e o projeto Supabase recebeu verificação de segurança. A publicação final, a conexão de runtime e a auditoria visual remota dependem da configuração das contas. O login Google transitório e o limitador de acesso em memória pressupõem uma instância de servidor neste piloto.

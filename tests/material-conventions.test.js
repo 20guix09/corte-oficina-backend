@@ -76,7 +76,7 @@ test("perfil de cadastros persiste por empresa e cliente antigo não apaga a con
     return {status:r.status,body:await r.json()};
   };}
   const a=client(),b=client();
-  for(const [c,email] of [[a,"a@example.test"],[b,"b@example.test"]]) await c("/api/auth/register","POST",{nome:"Teste",empresa:"Exemplo",email,senha:"convenção-123456789"});
+  for(const [c,email] of [[a,"a@example.test"],[b,"b@example.test"]]) await c("/api/auth/register","POST",{nome:"Teste",empresa:"Exemplo",email,senha:"convenção-123456789", confirmar: "convenção-123456789", termos: true});
   let m=(await a("/api/maquina")).body.dados;
   assert.equal((await a("/api/maquina","PUT",{...m,perfilCadastros:"universal"})).status,400);
   m=(await a("/api/maquina","PUT",{...m,perfilCadastros:"pontual"})).body.dados;

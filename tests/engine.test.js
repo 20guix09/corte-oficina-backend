@@ -332,3 +332,16 @@ test("a maior sobra é preservada inteira antes de dividir blocos internos", () 
   assert.ok(p.metrics.maiorRetalho >= 590000);
   assert.equal(p.boards.length, 1);
 });
+
+test("posição fixa a 90° cabe sem liberar giro livre nem alterar as medidas originais", () => {
+  const original = {...line, largura:100, comprimento:2574, quantidade:6, acabamento:"Carvalho", rotacaoFixa:90, giroPermitido:false};
+  const sheet = {...stock, comprimento:2750, largura:1830, acabamento:"Carvalho"};
+  const p = optimize({lines:[original], materials:[sheet], scraps:[], machine, attempts:8});
+  assert.equal(p.boards.length,1);
+  assert.equal(p.boards[0].pieces.length,6);
+  for (const part of p.boards[0].pieces) {assert.equal(part.w,2574);assert.equal(part.h,100);}
+  assert.equal(original.largura,100);assert.equal(original.comprimento,2574);
+  const invalid=structuredClone(p);
+  Object.assign(invalid.boards[0].pieces[0],{w:100,h:2574});
+  assert.throws(()=>validatePlan(invalid,[original]),/giro inválido/);
+});

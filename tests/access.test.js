@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSystem } from "../src/app.js";
 
-const baseUser = { nome:"Pessoa", empresa:"Oficina", email:"contato@example.test", senha:"original-12345" };
+const baseUser = { nome:"Pessoa", empresa:"Oficina", email:"contato@example.test", senha:"original-12345", confirmar:"original-12345", termos:true };
 async function setup(t, providers = {}) {
   const system = createSystem({ appOrigin:"http://localhost", providers });
   const server = system.app.listen(0, "127.0.0.1");
@@ -55,7 +55,7 @@ test("recuperação por e-mail é neutra, expira, revoga sessões e permite um �
   assert.deepEqual(await start("ausente@example.test"),await start(baseUser.email));
   assert.equal(sent.length,1);
   const token = () => sent.at(-1).text.match(/#redefinir=([\w-]+)/)[1];
-  const reset = token => c("/api/auth/reset",{senha:"senha-segunda-123",token});
+  const reset = token => c("/api/auth/reset",{senha:"senha-segunda-123",confirmar:"senha-segunda-123",token});
   store.db.prepare("UPDATE recovery SET expires=0").run();
   assert.equal((await reset(token())).status,400);
   await start(baseUser.email);
@@ -77,8 +77,8 @@ test("link da equipe exige administrador da mesma empresa e substitui o link ant
   assert.equal((await other(url,{})).status,404); assert.equal((await person(url,{})).status,403);
   const first=(await (await admin(url,{})).json()).caminho.split("=")[1];
   const second=(await (await admin(url,{})).json()).caminho.split("=")[1];
-  assert.equal((await person("/api/auth/reset",{token:first,senha:"atualizada-1234"})).status,400);
-  assert.equal((await person("/api/auth/reset",{token:second,senha:"atualizada-1234"})).status,200);
+  assert.equal((await person("/api/auth/reset",{token:first,senha:"atualizada-1234",confirmar:"atualizada-1234"})).status,400);
+  assert.equal((await person("/api/auth/reset",{token:second,senha:"atualizada-1234",confirmar:"atualizada-1234"})).status,200);
 });
 
 test("Google verifica o estado e a identidade; vincular conta existente exige senha",async t => {
@@ -109,4 +109,37 @@ test("Google verifica o estado e a identidade; vincular conta existente exige se
   await candidate("/api/auth/logout",{});
   assert.equal((await candidate(await start())).headers.get("location"),"/");
   assert.equal((await (await candidate("/api/auth/me")).json()).dados.email,baseUser.email);
+});
+
+test("API rejeita campos vazios, limites, confirmação e aceite sem depender da tela", async t => {
+  const {client,store}=await setup(t), c=client();
+  const invalid=[
+    {nome:""},{nome:"   "},{empresa:"\t\n"},{nome:"N".repeat(121)},
+    {empresa:"E".repeat(121)},{email:"   "},{email:"sem-arroba"},
+    {email:"a".repeat(170)+"@example.test"},{senha:"curta",confirmar:"curta"},
+    {senha:"          ",confirmar:"          "},{senha:"123456789 ",confirmar:"123456789 "},
+    {senha:"x".repeat(129),confirmar:"x".repeat(129)},
+    {confirmar:"outra-senha"},{confirmar:undefined},{termos:undefined},{termos:false},{termos:"true"},
+    {telefone:" "},{telefone:"abc11987654321"},{telefone:"119"},{telefone:11987654321},
+    {telefone:"1".repeat(12)},{lembrar:"true"},{vincularGoogle:"true"}
+  ];
+  for(const changes of invalid) {
+    const r=await c("/api/auth/register",{...baseUser,...changes});
+    assert.equal(r.status,400,JSON.stringify(changes));
+  }
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM users").get().n,0);
+  const r=await c("/api/auth/register",{...baseUser,nome:"  Pessoa  ",empresa:"  Oficina  "});
+  assert.equal(r.status,201);
+  assert.equal((await (await c("/api/auth/me")).json()).dados.name,"Pessoa");
+});
+
+test("cliques concorrentes no cadastro criam uma única empresa e os termos abrem por HTTP", async t => {
+  const {client,store}=await setup(t), c=client();
+  const results=await Promise.all([c("/api/auth/register",baseUser),c("/api/auth/register",baseUser)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+  assert.equal(store.db.prepare("SELECT count(*) AS n FROM companies").get().n,1);
+  const response=await c("/informacoes.html");
+  assert.equal(response.status,200);
+  const html=await response.text();
+  for(const content of ['id="termos"','id="privacidade"','Speed Nexus']) assert.ok(html.includes(content));
 });

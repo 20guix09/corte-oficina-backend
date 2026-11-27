@@ -52,7 +52,7 @@ test("relatório navega entre espessuras, zoom preserva peças e reotimização 
       nome: "Teste",
       empresa: "Oficina teste",
       email: "ui@example.test",
-      senha: "teste-interface-1234",
+      senha: "teste-interface-1234", confirmar: "teste-interface-1234", termos: true,
     });
     const p = (
       await (

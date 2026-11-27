@@ -1,4 +1,5 @@
 import { materialKey } from "../public/domain.js";
+import { accessFieldError } from "../public/access-rules.js";
 import { ensure } from "./errors.js";
 export function object(value) {
   ensure(
@@ -45,6 +46,7 @@ const metadata = (body) =>
   );
 export function piece(body) {
   object(body);
+  ensure(body.rotacaoFixa === undefined || [0, 90].includes(body.rotacaoFixa), "Posição exigida deve ser 0 ou 90 graus.");
   return {
     ...metadata(body),
     codigo: text(body.codigo, "Código"),
@@ -55,6 +57,7 @@ export function piece(body) {
     quantidade: integer(body.quantidade, "Quantidade", 1, 500),
     material: text(body.material, "Material"),
     acabamento: text(body.acabamento, "Acabamento"),
+    rotacaoFixa: integer(body.rotacaoFixa ?? 0, "Posição exigida", 0, 90),
     giroPermitido: bool(body.giroPermitido),
     giroOrigem: ["xml", "material", "manual"].includes(body.giroOrigem)
       ? body.giroOrigem
@@ -165,4 +168,15 @@ export function expandPieces(lines) {
       unitId: `${line.id}:${i + 1}`,
     })),
   );
+}
+
+export function accessFields(body, fields, newPassword = false) {
+  object(body);
+  for (const name of fields) {
+    const error = accessFieldError(name, body[name], body, newPassword);
+    ensure(!error, error);
+  }
+  for (const flag of ["lembrar", "vincularGoogle"]) {
+    ensure(body[flag] === undefined || typeof body[flag] === "boolean", flag + ": use true ou false.");
+  }
 }

@@ -42,3 +42,24 @@ export function pieceColor(id) {
     value = (value * 31 + c.charCodeAt(0)) >>> 0;
   return palette[value % palette.length];
 }
+
+// A posição exigida e a liberdade de giro são informações independentes.
+export function pieceShapes(piece) {
+  const width = piece.rotacaoFixa === 90 ? piece.comprimento : piece.largura;
+  const height = piece.rotacaoFixa === 90 ? piece.largura : piece.comprimento;
+  const shapes = [{ w: width, h: height }];
+  if (piece.giroPermitido && width !== height) shapes.push({ w: height, h: width });
+  return shapes;
+}
+
+export function importOrientation(piece, stock, profile = "literal") {
+  const flag = String(piece.orientacaoXml || "").trim().toUpperCase();
+  if (profile === "pontual" && (flag === "Y" || flag === "N")) {
+    // Convenção conferida nas peças do PDF Vet Care recebido da Pontual.
+    return { rotacaoFixa: flag === "Y" ? 90 : 0, giroPermitido: false, giroOrigem: "xml" };
+  }
+  if (flag && flag !== "NONE") {
+    return { rotacaoFixa: 0, giroPermitido: false, giroOrigem: "xml" };
+  }
+  return { rotacaoFixa: 0, giroPermitido: stock?.giroPadrao === true, giroOrigem: "material" };
+}

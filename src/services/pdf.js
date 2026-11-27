@@ -163,7 +163,9 @@ export function renderPlanPdf(report) {
           const f = Math.min(10, w / 6, h / 4);
           text(q.identificacao, x + 2, y + 2, w - 4, Math.max(4, f * 0.7));
           if (h > 21) {
-            text(q.descricao, x + 4, y + h / 2 - f / 2, w - 8, Math.max(4, f), {
+            // Reserva a faixa da cota vertical para o nome não se sobrepor a ela.
+            const left = w > 30 ? 14 : 4;
+            text(q.descricao, x + left, y + h / 2 - f / 2, w - left - 4, Math.max(4, f), {
               align: "center",
             });
             text(

@@ -920,7 +920,7 @@ dialog h2 {
 .auth-hero { padding:clamp(28px,5vw,80px); justify-content:flex-start; background:#12323b; }
 .brand-line { display:flex; flex-wrap:wrap; align-items:center; gap:16px; }
 .brand-line .logo { letter-spacing:-.045em; gap:13px; }
-.pilot-status { font-size:.8rem; color:#c5d6d7; padding-left:14px; border-left:1px solid #60818a; }
+.product-status { font-size:.8rem; color:#c5d6d7; padding-left:14px; border-left:1px solid #60818a; }
 .hero-body { width:min(100%,32rem); margin:auto 0; padding:3.5rem 0 2rem; }
 .auth-hero h1 { font-size:clamp(2.5rem,5vw,5rem); font-weight:650; margin:0 0 1.3rem; line-height:1.03; }
 .hero-body p { font-size:1.12rem; max-width:32ch; color:#d4e3e3; line-height:1.65; }

@@ -78,7 +78,7 @@ async function setup(t) {
     };
   }
   const c=client();
-  async function register(c,email) {return c("/api/auth/register","POST",{nome:"Teste",empresa:"Oficina exemplo",email,senha:"teste-conferencia-1234"});}
+  async function register(c,email) {return c("/api/auth/register","POST",{nome:"Teste",empresa:"Oficina exemplo",email,senha:"teste-conferencia-1234", confirmar: "teste-conferencia-1234", termos: true});}
   await register(c,"admin@example.test");
   const p=(await c("/api/projetos","POST",{nome:"Pedido de exemplo",cliente:"Cliente exemplo",pedido:"DEMO"})).body.dados;
   const url=`/api/projetos/${p.id}`;

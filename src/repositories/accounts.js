@@ -15,6 +15,8 @@ export function createAccountRepository(db) {
         .all(company),
     getPassword: (id) =>
       db.prepare("SELECT password FROM users WHERE id=?").get(id).password,
+    findRecovery: (hash, now) =>
+      db.prepare("SELECT user_id FROM recovery WHERE hash=? AND expires>?").get(hash, now),
     updatePassword(id, password) {
       db.prepare("UPDATE users SET password=? WHERE id=?").run(password, id);
       db.prepare("DELETE FROM recovery WHERE user_id=?").run(id);

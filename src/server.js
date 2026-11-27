@@ -1,11 +1,20 @@
 import { createSystem } from "./app.js";
+import { openPostgresStore } from "./postgres.js";
 const portIndex = process.argv.indexOf("--port");
 const port = Number(
   portIndex >= 0 ? process.argv[portIndex + 1] : process.env.PORT || 3000,
 );
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT inválida.");
+if (process.env.NODE_ENV === "production" &&
+  (!process.env.DATABASE_URL || !process.env.APP_ORIGIN || !process.env.PROXY_TOKEN || !process.env.REGISTRATION_TOKEN || process.env.COOKIE_SECURE !== "true"))
+  throw new Error("Produção exige DATABASE_URL, APP_ORIGIN, PROXY_TOKEN, REGISTRATION_TOKEN e COOKIE_SECURE=true.");
+const store = process.env.DATABASE_URL ? await openPostgresStore(process.env.DATABASE_URL) : undefined;
 const system = createSystem({
+  store,
+  registrationToken: process.env.REGISTRATION_TOKEN || "",
+  proxyToken: process.env.PROXY_TOKEN || "",
+  trustProxy: process.env.TRUST_PROXY === "1" ? 1 : false,
   dbPath: process.env.DB_PATH || "./data/corte.sqlite",
   secureCookie: process.env.COOKIE_SECURE === "true",
   appOrigin: process.env.APP_ORIGIN || "",
@@ -14,7 +23,7 @@ const system = createSystem({
 });
 const server = system.app.listen(port, "0.0.0.0", () =>
   console.log(
-    `Corte Oficina em http://localhost:${port} — banco SQLite persistente.`,
+    `Corte Oficina em http://localhost:${port} — ${store ? "PostgreSQL" : "SQLite"} persistente.`,
   ),
 );
 server.on("error", (error) => {

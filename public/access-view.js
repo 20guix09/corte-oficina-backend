@@ -1,3 +1,4 @@
+import { accessFieldError } from "./access-rules.js";
 import { escapeHtml as esc } from "./report.js";
 
 const eye = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -34,7 +35,7 @@ export async function mountAccess(root, api, boot) {
     const signup = mode === "register", login = mode === "login", forgot = mode === "forgot", newPass = signup || mode === "reset";
     const linking = !!google && ((signup && !google.existing) || (login && google.existing));
     root.innerHTML = `<main class="auth"><section class="auth-hero">
-      <div class="brand-line"><div class="logo"><span class="mark" aria-hidden="true"></span>Corte Oficina</div><span class="pilot-status" title="Planejamento e gestão de sobras disponíveis. Exportação Titanium em homologação.">Piloto</span></div>
+      <div class="brand-line"><div class="logo"><span class="mark" aria-hidden="true"></span>Corte Oficina</div><span class="product-status">Speed Nexus</span></div>
       <div class="hero-body"><h1>Mais peça. <br>Mais sobra útil.</h1><p>Planeje o corte, ajuste as peças e encontre espaço para o próximo pedido.</p>
       <div class="sample-panel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <a class="demo-link" href="/exemplo-editor.html?projeto=promob">Explorar projeto de demonstração <span aria-hidden="true">↗</span></a></div>
@@ -42,6 +43,7 @@ export async function mountAccess(root, api, boot) {
       <header><h2 id="access-title">${title}</h2><p class="muted">${linking ? (login ? "Confirme sua senha uma vez para vincular sua conta Google." : "Confirme os dados da oficina e defina uma senha alternativa.") : sub}</p></header>
       ${notice ? `<p class="access-notice" role="status">${esc(notice)}</p>` : ""}
       ${signup ? input("empresa","Nome da empresa","text","organization","required maxlength=120") + input("nome","Seu nome","text","name","required maxlength=120") + input("telefone","WhatsApp ou telefone (opcional)","tel","tel-national",'inputmode="tel" placeholder="(11) 99999-9999"') : ""}
+      ${signup && options.registrationRestricted ? input("convite","Código de convite da instalação","password","off","required maxlength=256") : ""}
       ${mode !== "reset" && (!forgot || options.mail) ? input("email","E-mail","email","username",linking ? `required readonly value="${esc(google.email)}"` : "required maxlength=180") : ""}
       ${login || newPass ? input("senha",newPass ? "Nova senha" : "Senha","password",newPass ? "new-password" : "current-password","required maxlength=128") : ""}
       ${newPass ? '<div id="length-rule" class="length-rule"><progress max="10" value="0" aria-label="Comprimento da senha"></progress><small>Mínimo de 10 caracteres</small></div>' + input("confirmar","Confirmar senha","password","new-password","required maxlength=128") : ""}
@@ -62,12 +64,8 @@ export async function mountAccess(root, api, boot) {
     };
     const validate = el => {
       if (!el.name) return true;
-      let problem = "";
-      if (el.required && (el.type === "checkbox" ? !el.checked : !el.value.trim())) problem = el.type === "checkbox" ? "Confirme o aceite para continuar." : "Preencha este campo.";
-      else if (el.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(el.value.trim())) problem = "Digite um e-mail válido.";
-      else if (el.name === "senha" && newPass && el.value.trim().length < 10) problem = "Use pelo menos 10 caracteres.";
-      else if (el.name === "confirmar" && el.value !== field("senha").value) problem = "As senhas precisam ser iguais.";
-      else if (el.name === "telefone" && el.value && el.value.replace(/\D/g,"").length < 10) problem = "Informe o telefone com DDD.";
+      const value = el.type === "checkbox" ? el.checked : el.value;
+      const problem = accessFieldError(el.name, value, {senha:field("senha")?.value}, newPass);
       message(el, problem);
       return !problem;
     };
@@ -109,7 +107,6 @@ export async function mountAccess(root, api, boot) {
       const error = form.querySelector("#auth-error");
       error.hidden = true;
       const body = Object.fromEntries(new FormData(form));
-      delete body.confirmar;
       if (login) body.lembrar = field("lembrar").checked;
       if (signup) body.termos = field("termos").checked;
       if (linking) body.vincularGoogle = true;

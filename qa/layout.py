@@ -13,7 +13,7 @@ def servidor_de_teste():
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
-    env = {**os.environ, "DB_PATH": ":memory:", "COOKIE_SECURE": "false", "APP_ORIGIN": base,
+    env = {**os.environ, "DB_PATH": ":memory:", "DATABASE_URL": "", "NODE_ENV": "test", "PROXY_TOKEN": "", "REGISTRATION_TOKEN": "", "COOKIE_SECURE": "false", "APP_ORIGIN": base,
            "RESEND_API_KEY": "", "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": ""}
     proc = subprocess.Popen(["node", "src/server.js", "--port", str(port)], env=env,
                             cwd=Path(__file__).resolve().parents[1])
@@ -53,11 +53,24 @@ with servidor_de_teste() as base, sync_playwright() as engine:
     page.goto(base)
     page.locator('#auth-form').wait_for()
     check('login')
+    assert page.locator('.pilot-status').count() == 0
+    assert page.locator('.product-status').inner_text() == 'Speed Nexus'
+    page.locator('[name=email]').fill('email-invalido')
+    page.locator('[name=email]').blur()
+    assert 'válido' in page.locator('#msg-email').inner_text()
     page.get_by_text('Esqueci minha senha').click()
     check('recuperação')
     page.locator('[data-mode=login]').click()
     page.locator('#toggle-auth').click()
     check('cadastro')
+    assert page.locator('#msg-email').inner_text() == ''
+    with page.expect_popup() as opened:
+        page.locator('a[href="/informacoes.html#termos"]').click()
+    info = opened.value
+    info.locator('#termos').wait_for()
+    assert info.locator('#privacidade').count() == 1
+    assert 'Speed Nexus' in info.locator('main').inner_text()
+    info.close()
     page.locator('[name=nome]').fill('Pessoa de teste')
     page.locator('[name=empresa]').fill('Oficina '+('Exemplo de produção ')*4)
     page.locator('[name=telefone]').fill('11987654321')
@@ -67,13 +80,25 @@ with servidor_de_teste() as base, sync_playwright() as engine:
     page.locator('[name=senha]').fill('senha-exemplo-123')
     page.locator('[data-eye=senha]').click()
     assert page.locator('[name=senha]').get_attribute('type')=='text'
+    page.locator('[data-eye=senha]').click()
+    assert page.locator('[name=senha]').get_attribute('type')=='password' 
     page.locator('[name=confirmar]').fill('divergente')
     page.locator('[name=termos]').check()
     page.locator('#auth-form [type=submit]').click()
     assert 'iguais' in page.locator('#msg-confirmar').inner_text()
     page.locator('[name=confirmar]').fill('senha-exemplo-123')
-    page.locator('#auth-form [type=submit]').click()
+    submissions = []
+    page.on('request', lambda req: submissions.append(req.url) if req.url.endswith('/api/auth/register') else None)
+    def delay_registration(route):
+        time.sleep(.2)
+        route.continue_()
+    page.route('**/api/auth/register', delay_registration)
+    button = page.locator('#auth-form [type=submit]')
+    button.scroll_into_view_if_needed()
+    rect = button.bounding_box()
+    page.mouse.click(rect['x'] + rect['width']/2, rect['y'] + rect['height']/2, click_count=2, delay=30)
     page.locator('[data-nav]').first.wait_for()
+    assert len(submissions) == 1
     check('projetos')
     for view in ['materiais','retalhos','maquina','equipe','conta']:
         page.locator('[data-nav='+view+']').click()
@@ -92,6 +117,11 @@ with servidor_de_teste() as base, sync_playwright() as engine:
     page.locator('[data-open]').first.click()
     page.locator('[data-plan]').first.wait_for()
     check('detalhe projeto')
+    page.locator('#add-piece').click()
+    page.locator('[name=rotacaoFixa]').select_option('90')
+    assert page.locator('[name=rotacaoFixa]').input_value() == '90'
+    check('janela de peça com posição exigida')
+    page.locator('#cancel-modal').click()
     page.locator('[data-plan]').first.click()
     page.locator('#report-next').wait_for()
     check('editor e relatório')

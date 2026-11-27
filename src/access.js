@@ -1,6 +1,7 @@
 // Tokens de recuperação persistem como hashes. Autorizações Google são transitórias.
 import { randomBytes, createHash } from "node:crypto";
 import { tokenHash, email, hashPassword } from "./auth.js";
+import { accessFields } from "./validation.js";
 import { ensure } from "./errors.js";
 
 const minute = 60_000;
@@ -9,7 +10,7 @@ function cookie(req, name) {
   return req.headers.cookie?.split(";").map(s => s.trim()).find(s => s.startsWith(name + "="))?.slice(name.length + 1);
 }
 
-export function accessRoutes(app, store, { secureCookie, appOrigin, providers = {}, loginSession }) {
+export function accessRoutes(app, store, { secureCookie, appOrigin, providers = {}, loginSession, registrationRestricted = false }) {
   const { googleId, googleSecret, mailKey, mailFrom, request = fetch } = providers;
   const google = Boolean(appOrigin && googleId && googleSecret);
   const mail = Boolean(appOrigin && mailKey && mailFrom);
@@ -31,9 +32,9 @@ export function accessRoutes(app, store, { secureCookie, appOrigin, providers = 
     res.append("Set-Cookie", name + "=" + value + "; Path=/api/auth; HttpOnly; SameSite=Lax; Max-Age=" + (value ? 600 : 0) + (secureCookie ? "; Secure" : ""));
   }
   const pending = req => read(cookie(req, "google_setup"), "setup");
-  app.get("/api/auth/options", (req,res) => {
+  app.get("/api/auth/options", async (req,res) => {
     const identity = pending(req);
-    res.json({ google, mail, pending: identity ? { email: identity.email, existing: !!store.accounts.findByEmail(identity.email) } : null });
+    res.json({ google, mail, registrationRestricted, pending: identity ? { email: identity.email, existing: !!(await store.accounts.findByEmail(identity.email)) } : null });
   });
   app.get("/api/auth/google/start", (req,res) => {
     ensure(google, "Acesso Google indisponível.", 503);
@@ -63,9 +64,9 @@ export function accessRoutes(app, store, { secureCookie, appOrigin, providers = 
       const info = await response.json();
       ensure(info.email_verified === true && typeof info.sub === "string" && info.sub.length, "Conta não verificada.");
       const address = email(info.email);
-      const linked = db.prepare("SELECT user_id FROM google_accounts WHERE subject=?").get(info.sub);
+      const linked = (await db.prepare("SELECT user_id FROM google_accounts WHERE subject=?").get(info.sub));
       if (linked) {
-        loginSession(res, linked.user_id, flow.remember);
+        (await loginSession(res, linked.user_id, flow.remember));
         return res.redirect("/");
       }
       const ticket = issue({ purpose:"setup", email:address, subject:info.sub });
@@ -73,27 +74,28 @@ export function accessRoutes(app, store, { secureCookie, appOrigin, providers = 
       res.redirect("/#google");
     } catch { res.redirect("/#google-erro"); }
   });
-  function link(req, user, address) {
+  async function link(req, user, address) {
     if (req.body.vincularGoogle !== true) return;
     const identity = pending(req);
     ensure(identity && identity.email === address, "Autorização Google expirada. Comece novamente.", 400);
-    const existing = db.prepare("SELECT user_id FROM google_accounts WHERE subject=? OR user_id=?").all(identity.subject, user);
+    const existing = (await db.prepare("SELECT user_id FROM google_accounts WHERE subject=? OR user_id=?").all(identity.subject, user));
     ensure(!existing.length, "Conta Google já vinculada.", 409);
-    db.prepare("INSERT INTO google_accounts(subject,user_id) VALUES (?,?)").run(identity.subject,user);
+    (await db.prepare("INSERT INTO google_accounts(subject,user_id) VALUES (?,?)").run(identity.subject,user));
     temporary.delete(cookie(req,"google_setup"));
   }
-  function recoveryLink(userId) {
+  async function recoveryLink(userId) {
     const token = nonce();
-    db.prepare("INSERT OR REPLACE INTO recovery(user_id,hash,expires) VALUES(?,?,?)").run(userId, tokenHash(token), Date.now()+30*minute);
+    (await db.prepare("INSERT INTO recovery(user_id,hash,expires) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET hash=excluded.hash,expires=excluded.expires").run(userId, tokenHash(token), Date.now()+30*minute));
     return "/#redefinir=" + token;
   }
   app.post("/api/auth/forgot", async (req,res) => {
+    accessFields(req.body, ["email"]);
     const address = email(req.body.email);
     ensure(mail, "Peça um link de recuperação ao administrador da oficina.", 503);
-    const user = store.accounts.findByEmail(address);
-    const recent = user && db.prepare("SELECT expires FROM recovery WHERE user_id=?").get(user.id);
+    const user = (await store.accounts.findByEmail(address));
+    const recent = user && (await db.prepare("SELECT expires FROM recovery WHERE user_id=?").get(user.id));
     if (user && !(recent?.expires > Date.now()+29*minute)) {
-      const path = recoveryLink(user.id);
+      const path = await recoveryLink(user.id);
       // Retorno idêntico para todos os e-mails; entrega fora da resposta pública.
       Promise.resolve().then(async () => {
         const sent = await request("https://api.resend.com/emails", { method:"POST", signal:AbortSignal.timeout(10000),
@@ -107,15 +109,16 @@ export function accessRoutes(app, store, { secureCookie, appOrigin, providers = 
   app.post("/api/auth/reset", async (req,res) => {
     ensure(typeof req.body.token === "string" && /^[\w-]{43}$/.test(req.body.token), "Link inválido ou expirado.");
     const hash = tokenHash(req.body.token);
-    const get = () => db.prepare("SELECT user_id FROM recovery WHERE hash=? AND expires>?").get(hash,Date.now());
-    ensure(get(), "Link inválido ou expirado.");
+    const get = () => store.accounts.findRecovery(hash,Date.now());
+    ensure(await get(), "Link inválido ou expirado.");
+    accessFields(req.body, ["senha", "confirmar"], true);
     const password = await hashPassword(req.body.senha);
-    store.transaction(() => {
-      const row = get();
+    (await store.transaction(async () => {
+      const row = await get();
       ensure(row, "Link inválido ou expirado.");
-      store.accounts.updatePassword(row.user_id,password);
-      store.accounts.removeUserSessions(row.user_id);
-    });
+      (await store.accounts.updatePassword(row.user_id,password));
+      (await store.accounts.removeUserSessions(row.user_id));
+    }));
     res.json({mensagem:"Senha atualizada. Entre com a nova senha."});
   });
   return {link, recoveryLink};
