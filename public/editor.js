@@ -31,50 +31,35 @@ export function drawBoard(board, selected, cut, escape, options = {}) {
  </svg>`;
 }
 export function setupDrag(svg, board, onSelect, onMove) {
-  let drag;
-  function point(event) {
-    return new DOMPoint(event.clientX, event.clientY).matrixTransform(
-      svg.getScreenCTM().inverse(),
-    );
+  let drag, frame=null, pending;
+  const view=svg.ownerDocument.defaultView;
+  const point=(event,matrix)=>new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix);
+  function paint() {
+    frame=null;
+    if(drag && pending)drag.group.setAttribute("transform",`translate(${pending.x-drag.dx-drag.piece.x} ${pending.y-drag.dy-drag.piece.y})`);
   }
-  svg.addEventListener("pointerdown", (event) => {
-    const target = event.target.closest("[data-unit]");
-    if (!target) return;
-    const piece = board.pieces.find((p) => p.unitId === target.dataset.unit),
-      p = point(event);
-    drag = {
-      piece,
-      dx: p.x - piece.x,
-      dy: p.y - piece.y,
-      group: target.parentNode,
-    };
-    svg.setPointerCapture(event.pointerId);
-    event.preventDefault();
+  function cancel() {
+    if(frame!==null)view.cancelAnimationFrame?.(frame);
+    frame=null;pending=null;
+  }
+  svg.addEventListener("pointerdown",event=>{
+    const target=event.target.closest("[data-unit]");if(!target)return;
+    const piece=board.pieces.find(p=>p.unitId===target.dataset.unit);if(!piece)return;
+    const matrix=svg.getScreenCTM().inverse(),p=point(event,matrix);
+    drag={piece,matrix,dx:p.x-piece.x,dy:p.y-piece.y,group:target.parentNode};
+    svg.setPointerCapture(event.pointerId);event.preventDefault();
   });
-  svg.addEventListener("pointermove", (event) => {
-    if (!drag) return;
-    const p = point(event);
-    drag.group.setAttribute(
-      "transform",
-      `translate(${p.x - drag.dx - drag.piece.x} ${p.y - drag.dy - drag.piece.y})`,
-    );
+  svg.addEventListener("pointermove",event=>{
+    if(!drag)return;
+    pending=point(event,drag.matrix);
+    if(view.requestAnimationFrame) { if(frame===null)frame=view.requestAnimationFrame(paint); }
+    else paint();
   });
-  svg.addEventListener("pointerup", (event) => {
-    if (!drag) return;
-    const d = drag;
-    drag = null;
-    const p = point(event);
-    onMove(
-      d.piece.unitId,
-      Math.round((p.x - d.dx) * 100) / 100,
-      Math.round((p.y - d.dy) * 100) / 100,
-    );
+  svg.addEventListener("pointerup",event=>{
+    if(!drag)return;
+    const d=drag,p=point(event,d.matrix);cancel();drag=null;d.group.removeAttribute("transform");
+    onMove(d.piece.unitId,Math.round((p.x-d.dx)*100)/100,Math.round((p.y-d.dy)*100)/100);
     onSelect(d.piece.unitId);
   });
-  svg.addEventListener("pointercancel", () => {
-    if (drag) {
-      drag.group.removeAttribute("transform");
-      drag = null;
-    }
-  });
+  svg.addEventListener("pointercancel",()=>{cancel();if(drag)drag.group.removeAttribute("transform");drag=null;});
 }

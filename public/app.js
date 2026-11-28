@@ -1,3 +1,6 @@
+import {showLoading,taskLoading} from "./loading.js";
+import {createUnitIndex,createReportMemo} from "./performance.js";
+import {mountTable} from "./table.js";
 import { requestJson, readJson } from "./api-client.js";
 import { icon, themeControl } from "./interface.js";
 import { mountAccess } from "./access-view.js";
@@ -30,6 +33,8 @@ const state = {
   cut: null,
   viewports: new Map(),
   viewportCleanup: null,
+  draftRevision: 0,
+  navOpen: false,
 };
 const esc = (v) =>
   String(v ?? "").replace(
@@ -52,13 +57,10 @@ const materialHint = p => {
   const note = materialConvention(p, state.machine?.perfilCadastros);
   return note ? `<br><small>${esc(note.texto)}</small>` : "";
 };
-const units = () =>
-  state.pieces.flatMap((p) =>
-    Array.from({ length: p.quantidade }, (_, i) => ({
-      ...p,
-      unitId: `${p.id}:${i + 1}`,
-    })),
-  );
+const unitIndex = createUnitIndex();
+const units = () => unitIndex(state.pieces).units;
+const unitById = id => unitIndex(state.pieces).byId.get(id);
+const draftReport = createReportMemo(buildReport);
 const path = () => `/api/projetos/${state.project.id}`;
 async function downloadPdf(route, filename) {
   const response = await fetch(path() + route, {credentials: "same-origin"});
@@ -76,11 +78,13 @@ function toast(message) {
   toast.timer = window.setTimeout(() => ($("#toast").hidden = true), 5500);
 }
 async function api(url, method = "GET", body) {
+  const message = method === "POST" && (/\/otimizar$/.test(url) ? "Calculando alternativas de corte…" : /\/importar$/.test(url) ? "Importando e validando as peças…" : /\/planos(?:\/[^/]+)?$/.test(url) ? "Validando posições e sequência de cortes…" : "");
+  const finish = message ? taskLoading(message) : () => {};
   try { return await requestJson(url, method, body); }
   catch (error) {
     if (error.status === 401 && state.user) { state.user = null; renderAuth(); }
     throw error;
-  }
+  } finally { finish(); }
 }
 
 function click(id, action) {
@@ -113,8 +117,9 @@ function dialog(title, body, onSubmit, submit = "Salvar") {
     button.disabled = true;
     $("#modal-error").hidden = true;
     try {
-      await onSubmit(new FormData(event.target));
+      const after = await onSubmit(new FormData(event.target));
       modal.close();
+      if (typeof after === "function") after();
     } catch (e) {
       $("#modal-error").textContent = e.message;
       $("#modal-error").hidden = false;
@@ -123,6 +128,7 @@ function dialog(title, body, onSubmit, submit = "Salvar") {
     }
   };
 }
+function resetPageScroll() { if (document.scrollingElement) document.scrollingElement.scrollTop=0; }
 function allowLeave() {
   return (
     !state.dirty ||
@@ -145,7 +151,10 @@ function shell(content, title, subtitle = "") {
     ...(state.user.role === "admin" ? [["equipe", "Equipe"]] : []),
     ["conta", "Minha conta"],
   ];
-  app.innerHTML = `<div class="shell"><aside class="sidebar"><div class="logo"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></div><small>${esc(state.user.company)}<br>Planejamento de corte · mm</small><nav>${links.map(([id, label]) => `<button data-nav="${id}" class="${state.view === id ? "active" : ""}">${icon(id)}<span>${label}</span></button>`).join("")}</nav><div class="bottom"><small>${esc(state.user.name)}<br>${esc(state.user.role)}</small><p><button id="logout">Sair da conta</button></p></div></aside><main class="main"><header class="topbar"><div><div class="eyebrow">${esc(state.user.company)}</div><h1>${esc(title)}</h1>${subtitle ? `<p class="muted">${esc(subtitle)}</p>` : ""}</div><div class="topbar-actions"><span class="tag">Pontual · Corte</span>${themeControl()}</div></header>${content}</main></div>`;
+  const role = {admin:"Administrador",planejador:"Planejador",operador:"Operador"}[state.user.role] || state.user.role;
+  const initials = state.user.name?.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase() || "P";
+  app.innerHTML = `<div class="shell"><aside class="sidebar ${state.navOpen?'nav-open':''}" id="main-sidebar"><div class="sidebar-head"><a class="logo" href="/" aria-label="Pontual Móveis"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></a><button type="button" id="toggle-menu" class="mobile-menu" aria-label="Abrir ou fechar menu" aria-controls="workspace-nav" aria-expanded="${state.navOpen}">${icon('menu')}</button></div><div class="workspace-chip"><span class="workspace-monogram">P</span><span><strong>${esc(state.user.company)}</strong><small>Planejamento de corte</small></span></div><nav id="workspace-nav" aria-label="Navegação principal"><span class="nav-label">PRODUÇÃO</span>${links.map(([id,label],index)=>`${index===4?'<span class="nav-label nav-settings">GESTÃO</span>':''}<button data-nav="${id}" aria-current="${state.view===id?'page':'false'}" class="${state.view===id?'active':''}">${icon(id)}<span>${label}</span>${state.view===id?'<span class="nav-active-dot" aria-hidden="true"></span>':''}</button>`).join('')}</nav><div class="bottom"><div class="sidebar-profile"><span class="avatar">${esc(initials)}</span><span><strong>${esc(state.user.name)}</strong><small>${esc(role)}</small></span><button id="logout" title="Sair da conta" aria-label="Sair da conta">${icon('logout')}</button></div></div></aside><main class="main"><div class="workspace-bar"><div class="breadcrumbs">${icon('grid')}<span>Pontual</span>${icon('chevron')}<span>${esc(title)}</span></div><div class="topbar-actions"><span class="workspace-unit">Medidas em mm</span>${themeControl()}<span class="avatar avatar-small" title="${esc(state.user.name)}">${esc(initials)}</span></div></div><div class="workspace-content"><header class="topbar"><div><div class="eyebrow">ESPAÇO DA OFICINA</div><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:''}</div></header>${content}</div></main></div>`;
+  click("toggle-menu",()=>{state.navOpen=!state.navOpen;document.getElementById("main-sidebar").classList.toggle("nav-open",state.navOpen);document.getElementById("toggle-menu").setAttribute("aria-expanded",String(state.navOpen));});
   document
     .querySelectorAll("[data-nav]")
     .forEach(
@@ -162,8 +171,11 @@ function shell(content, title, subtitle = "") {
   });
 }
 async function boot() {
+  const stage = showLoading(app,"Verificando seu acesso…");
   state.user = (await api("/api/auth/me")).dados;
+  stage("Carregando catálogo de chapas e sobras…");
   await refreshStock();
+  stage("Carregando seus projetos…");
   state.dirty = false;
   await navigate("projetos");
 }
@@ -175,8 +187,11 @@ async function refreshStock() {
   );
 }
 async function navigate(view) {
+  const finish=taskLoading("Carregando tela da oficina…");
+  try {
   if (!allowLeave()) return;
   state.view = view;
+  state.navOpen = false;
   state.dirty = false;
   state.draft = null;
   if (view === "projetos") {
@@ -193,40 +208,28 @@ async function navigate(view) {
   }
   if (view === "equipe") await renderTeam();
   if (view === "conta") renderAccount();
+  resetPageScroll();
+
+  } finally { finish(); }
 }
+
 function renderProjects() {
   shell(
-    `<div class="stats"><div class="stat"><span class="stat-mark">${icon("projetos")}</span><span class="muted">Projetos</span><strong>${state.projects.length}</strong></div><div class="stat"><span class="stat-mark">${icon("materiais")}</span><span class="muted">Materiais cadastrados</span><strong>${state.materials.length}</strong></div><div class="stat"><span class="stat-mark">${icon("retalhos")}</span><span class="muted">Sobras disponíveis</span><strong>${state.scraps.filter((s) => s.status === "disponivel").length}</strong></div></div><section class="card"><div class="row between"><h2>Seus projetos</h2>${editable() ? '<button class="primary" id="new-project">+ Novo projeto</button>' : ""}</div><label>Buscar projeto<input id="search-project" placeholder="Nome, cliente ou pedido"></label><div class="table-wrap"><table><thead><tr><th>Projeto</th><th>Cliente / pedido</th><th>Atualizado</th><th></th></tr></thead><tbody id="project-rows"></tbody></table></div></section><div class="notice">O arquivo para a máquina Titanium ainda depende de integração e validação com um .lote real. Aqui você prepara e revisa o plano.</div>`,
+    `<section class="production-intro"><div><span class="section-kicker">DO ARQUIVO AO PLANO DE CORTE</span><h2>Vamos planejar o próximo projeto?</h2><p>Importe as peças e encontre a melhor distribuição para suas chapas.</p></div>${editable()?`<div class="intro-actions"><button class="primary" id="new-import">${icon('upload')}<span>Importar XML</span></button><button id="new-project">${icon('plus')}<span>Novo projeto</span></button></div>`:''}</section><div class="stats dashboard-stats"><div class="stat"><span class="stat-mark">${icon('projetos')}</span><span class="muted">Projetos na oficina</span><strong>${state.projects.length}</strong><small>Pedidos e revisões de corte</small></div><div class="stat"><span class="stat-mark">${icon('materiais')}</span><span class="muted">Tipos de chapa</span><strong>${state.materials.length}</strong><small>Materiais e espessuras</small></div><div class="stat"><span class="stat-mark">${icon('retalhos')}</span><span class="muted">Sobras disponíveis</span><strong>${state.scraps.filter(s=>s.status==='disponivel').length}</strong><small>Material para reaproveitar</small></div></div><section class="card projects-panel"><div class="row between"><div><h2>Projetos da oficina <span class="count-badge">${state.projects.length}</span></h2><p class="muted">Peças, planos e histórico em um só lugar.</p></div><label class="search-field">${icon('search')}<input id="search-project" aria-label="Buscar projeto" placeholder="Buscar nome, cliente ou pedido"></label></div><div class="table-wrap"><table><thead><tr><th>Projeto</th><th>Cliente / pedido</th><th>Última atualização</th><th></th></tr></thead><tbody id="project-rows"></tbody></table></div></section><div class="integration-note">${icon('shield')}<p><strong>Preparação e revisão do plano</strong><br>A exportação para a Titanium aguarda integração e validação na máquina.</p></div>`,
     "Projetos",
     "Importe as peças, planeje as chapas e acompanhe as versões.",
   );
-  function rows(query = "") {
-    const values = state.projects.filter((p) =>
-      `${p.nome} ${p.cliente} ${p.pedido}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-    );
-    $("#project-rows").innerHTML =
-      values
-        .map(
-          (p) =>
-            `<tr><td><strong>${esc(p.nome)}</strong></td><td>${esc(p.cliente)}<br><small>${esc(p.pedido)}</small></td><td>${new Date(p.atualizadoEm).toLocaleDateString("pt-BR")}</td><td><button data-open="${p.id}">Abrir projeto →</button></td></tr>`,
-        )
-        .join("") ||
-      '<tr><td colspan="4" class="empty">Nenhum projeto. Comece criando um.</td></tr>';
-    document
-      .querySelectorAll("[data-open]")
-      .forEach(
-        (b) =>
-          (b.onclick = () =>
-            openProject(b.dataset.open).catch((e) => toast(e.message))),
-      );
-  }
-  rows();
-  $("#search-project").oninput = (e) => rows(e.target.value);
-  click("new-project", () => projectDialog());
+  mountTable($("#project-rows"),state.projects,{
+    columns:4,search:$("#search-project"),text:p=>`${p.nome} ${p.cliente} ${p.pedido}`,
+    empty:'Nenhum projeto encontrado. Importe um XML ou crie seu primeiro projeto.',
+    row:p=>`<tr><td><div class="project-cell"><span class="project-file">${icon('file')}</span><span><strong>${esc(p.nome)}</strong><small>${p.pedido?'Pedido '+esc(p.pedido):'Projeto de corte'}</small></span></div></td><td>${esc(p.cliente || '—')}<br><small>${esc(p.pedido)}</small></td><td><span class="date-cell">${new Date(p.atualizadoEm).toLocaleDateString('pt-BR')}</span></td><td><button class="open-project" data-open="${esc(p.id)}">Abrir projeto ${icon('arrow')}</button></td></tr>`,
+    onRender:()=>document.querySelectorAll('[data-open]').forEach(button=>button.onclick=()=>openProject(button.dataset.open).catch(error=>toast(error.message)))
+  });
+  click("new-project",()=>projectDialog());
+  click("new-import",()=>projectDialog(undefined,true));
 }
-function projectDialog(existing) {
+
+function projectDialog(existing, importAfter = false) {
   dialog(
     existing ? "Editar projeto" : "Novo projeto",
     `<div class="grid">${field("nome", "Nome do projeto", existing?.nome || "", "", "required")}${field("cliente", "Cliente", existing?.cliente || "")}${field("pedido", "Pedido", existing?.pedido || "")}</div><label>Observações<textarea name="observacoes">${esc(existing?.observacoes || "")}</textarea></label>`,
@@ -242,6 +245,7 @@ function projectDialog(existing) {
         )
       ).dados;
       await openProject(result.id);
+      if (importAfter) return () => importDialog();
     },
   );
 }
@@ -295,6 +299,8 @@ async function loadProject() {
   await refreshStock();
 }
 async function openProject(id) {
+  const finish=taskLoading("Carregando peças e histórico do projeto…");
+  try {
   if (!allowLeave()) return;
   state.project = { id };
   state.reference = null;
@@ -305,7 +311,11 @@ async function openProject(id) {
   state.draft = null;
   await loadProject();
   renderProject();
+  resetPageScroll();
+
+  } finally { finish(); }
 }
+
 function historyRows() {
   return (
     state.plans
@@ -322,7 +332,7 @@ function renderProject() {
   const can = editable() && !produced;
   const quantity = state.pieces.reduce((n, p) => n + p.quantidade, 0);
   shell(
-    `<div class="row between"><button id="back-projects">← Projetos</button><div class="row">${can ? '<button id="edit-project">Editar dados</button><button class="danger" id="delete-project">Excluir</button>' : ""}</div></div>${produced ? '<div class="notice">Produção confirmada. Este projeto está disponível para consulta; crie outro para uma nova execução.</div>' : ""}<div class="stats" style="margin-top:16px"><div class="stat"><span>Unidades</span><strong>${quantity}</strong></div><div class="stat"><span>Materiais e espessuras</span><strong>${new Set(state.pieces.map(key)).size}</strong></div><div class="stat"><span>Planos salvos</span><strong>${state.plans.length}</strong></div><div class="stat"><span>Revisão das peças</span><strong>${state.project.versao}</strong></div></div><section class="card"><div class="row between"><h2>Peças do projeto</h2>${can ? '<div class="row"><button id="import-xml">Importar XML</button><button id="add-piece">+ Peça</button><button id="setup-materials">Ver chapas do XML</button></div>' : ""}</div><p class="muted">Medidas originais em mm, já no tamanho de corte. A posição exigida define a orientação inicial. Giro adicional só com permissão explícita.</p><div class="table-wrap"><table><thead><tr><th>Peça</th><th>Medidas</th><th>Qtde</th><th>Material</th><th>Giro</th><th></th></tr></thead><tbody>${state.pieces.map((p) => `<tr><td><strong>${esc(p.codigo)}</strong><br>${esc(p.descricao)}</td><td>${fmt(p.largura)} × ${fmt(p.comprimento)}<br><small>${fmt(p.espessura)} mm de espessura</small></td><td>${p.quantidade}</td><td>${esc(p.material)}<br><small>${esc(p.acabamento)}</small>${materialHint(p)}</td><td>${p.giroPermitido ? "Permitido" : "Bloqueado"}${p.rotacaoFixa === 90 ? "<br><small>Posição exigida a 90°</small>" : ""}</td><td>${can ? `<button data-edit-piece="${p.id}">Editar</button> <button data-delete-piece="${p.id}" class="danger">Excluir</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="6" class="empty">Importe o XML ou cadastre as peças.</td></tr>'}</tbody></table></div><div class="actions">${can ? `<button id="optimize" class="primary" ${quantity ? "" : "disabled"}>Otimizar automaticamente</button><button id="manual" ${quantity ? "" : "disabled"}>Montar manualmente</button>` : ""}</div></section><section class="card titanium-panel"><div class="row between"><h2>Conferência da Titanium</h2>${editable() ? '<button id="analyze-titanium">Conferir arquivo .lote</button>' : ""}</div><p class="muted">Compare um lote de referência com as peças deste projeto. A análise não altera materiais nem envia comandos à máquina.</p>${titaniumView(state.reference)}</section>${state.historyError ? `<div class="notice">${esc(state.historyError)}</div>` : ""}<section class="card"><h2>Histórico de planos</h2><p class="muted">Os números abaixo comparam as alternativas deste projeto. Custo de chapa é uma estimativa de compra, sem mão de obra.</p><div class="table-wrap"><table><thead><tr><th>Versão</th><th>Chapas novas</th><th>Sobras usadas</th><th>Aproveitamento</th><th>Maior sobra útil</th><th>Custo de chapas</th><th></th></tr></thead><tbody>${historyRows()}</tbody></table></div></section>`,
+    `<div class="row between"><button id="back-projects">← Projetos</button><div class="row">${can ? '<button id="edit-project">Editar dados</button><button class="danger" id="delete-project">Excluir</button>' : ""}</div></div>${produced ? '<div class="notice">Produção confirmada. Este projeto está disponível para consulta; crie outro para uma nova execução.</div>' : ""}<div class="stats" style="margin-top:16px"><div class="stat"><span>Unidades</span><strong>${quantity}</strong></div><div class="stat"><span>Materiais e espessuras</span><strong>${new Set(state.pieces.map(key)).size}</strong></div><div class="stat"><span>Planos salvos</span><strong>${state.plans.length}</strong></div><div class="stat"><span>Revisão das peças</span><strong>${state.project.versao}</strong></div></div><section class="card"><div class="row between"><h2>Peças do projeto</h2>${can ? '<div class="row"><button class="primary" id="import-xml">' + icon("upload") + ' Importar XML</button><button id="add-piece">+ Peça</button><button id="setup-materials">Ver chapas do XML</button></div>' : ""}</div><p class="muted">Medidas originais em mm, já no tamanho de corte. A posição exigida define a orientação inicial. Giro adicional só com permissão explícita.</p><div class="piece-tools"><label class="search-field">${icon("search")}<input id="search-pieces" aria-label="Buscar peças" placeholder="Buscar peça, material ou acabamento"></label></div><div class="table-wrap"><table><thead><tr><th>Peça</th><th>Medidas</th><th>Qtde</th><th>Material</th><th>Giro</th><th></th></tr></thead><tbody id="piece-rows"></tbody></table></div><div class="actions">${can ? `<button id="optimize" class="primary" ${quantity ? "" : "disabled"}>Otimizar automaticamente</button><button id="manual" ${quantity ? "" : "disabled"}>Montar manualmente</button>` : ""}</div></section><section class="card titanium-panel"><div class="row between"><h2>Conferência da Titanium</h2>${editable() ? '<button id="analyze-titanium">Conferir arquivo .lote</button>' : ""}</div><p class="muted">Compare um lote de referência com as peças deste projeto. A análise não altera materiais nem envia comandos à máquina.</p>${titaniumView(state.reference)}</section>${state.historyError ? `<div class="notice">${esc(state.historyError)}</div>` : ""}<section class="card"><h2>Histórico de planos</h2><p class="muted">Os números abaixo comparam as alternativas deste projeto. Custo de chapa é uma estimativa de compra, sem mão de obra.</p><div class="table-wrap"><table><thead><tr><th>Versão</th><th>Chapas novas</th><th>Sobras usadas</th><th>Aproveitamento</th><th>Maior sobra útil</th><th>Custo de chapas</th><th></th></tr></thead><tbody>${historyRows()}</tbody></table></div></section>`,
     state.project.nome,
     `${state.project.cliente} ${state.project.pedido ? `· Pedido ${state.project.pedido}` : ""}`,
   );
@@ -340,6 +350,7 @@ function renderProject() {
   click("setup-materials", setupMaterials);
   click("optimize", optimizeDialog);
   click("manual", startManual);
+  mountTable($("#piece-rows"),state.pieces,{columns:6,search:$("#search-pieces"),text:p=>`${p.codigo} ${p.descricao} ${p.material} ${p.acabamento}`,empty:"Importe um XML ou cadastre as peças do projeto.",row:p=>`<tr><td><strong>${esc(p.codigo)}</strong><br>${esc(p.descricao)}</td><td>${fmt(p.largura)} × ${fmt(p.comprimento)}<br><small>${fmt(p.espessura)} mm de espessura</small></td><td>${p.quantidade}</td><td>${esc(p.material)}<br><small>${esc(p.acabamento)}</small>${materialHint(p)}</td><td>${p.giroPermitido ? "Permitido" : "Bloqueado"}${p.rotacaoFixa === 90 ? "<br><small>Posição exigida a 90°</small>" : ""}</td><td>${can ? `<button data-edit-piece="${p.id}">Editar</button> <button data-delete-piece="${p.id}" class="danger">Excluir</button>` : ""}</td></tr>`,onRender:()=>{
   document
     .querySelectorAll("[data-edit-piece]")
     .forEach(
@@ -362,6 +373,7 @@ function renderProject() {
         }
       }),
   );
+  }});
   document
     .querySelectorAll("[data-plan]")
     .forEach(
@@ -705,8 +717,10 @@ function openPlan(plan) {
   state.redo = [];
   state.cut = null;
   renderEditor();
+  resetPageScroll();
 }
 function checkpoint() {
+  state.draftRevision++;
   state.undo.push(structuredClone(state.draft.boards));
   if (state.undo.length > 30) state.undo.shift();
   state.redo = [];
@@ -714,14 +728,11 @@ function checkpoint() {
   state.cut = null;
 }
 function annotate() {
-  const report = buildReport(
-    state.draft,
-    state.draft.projetoSnapshot || state.project,
-    state.pieces,
-    state.user.company,
-  );
+  const report = draftReport(state.draft,state.draftRevision,state.draft.projetoSnapshot || state.project,state.pieces,state.user.company);
   if (report) state.draft.boards = report.boards;
+  return report;
 }
+
 function canEditPlan() {
   return (
     editable() &&
@@ -769,31 +780,43 @@ function materialAnalysis(plan) {
       });
   return `<details class="card material-analysis no-print" open><summary>Materiais e espessuras deste plano</summary><p class="muted">Cada linha é um grupo compatível. Peças de espessuras, fornecedores ou linhas diferentes ficam separadas mesmo quando a cor é igual.</p>${analysis ? `<div class="${analysis.minimoChapasComprovado ? "success-note" : "notice"}">${analysis.minimoChapasComprovado ? `Este plano atingiu o mínimo de ${analysis.limiteInferiorChapasNovas} chapa(s) nova(s) permitido pela área útil e pelo estoque considerado.` : `O limite inferior por área é ${analysis.limiteInferiorChapasNovas} chapa(s) nova(s). Isso não comprova que essa quantidade seja executável com todos os cortes.`} A distribuição e as sobras ainda podem ter outras alternativas.</div>` : ""}<div class="table-wrap"><table><thead><tr><th>Material / acabamento</th><th>Espessura</th><th>Unidades</th><th>Chapas novas</th><th>Sobras usadas</th><th>Mínimo por área</th><th>Maior sobra útil</th><th></th></tr></thead><tbody>${groups.map((g) => `<tr><td>${esc(g.material)} · ${esc(g.acabamento)}<br><small>${esc([g.fornecedor, g.linha].filter(Boolean).join(" · "))}</small></td><td><strong>${g.espessura} mm</strong></td><td>${g.unidades}</td><td>${g.chapasNovas}</td><td>${g.sobrasUsadas}</td><td>${g.limiteInferiorChapasNovas ?? "—"}</td><td>${fmt(g.maiorSobra / 1e6, 3)} m²</td><td><button data-material-board="${plan.boards.findIndex((b) => b.id === g.chapas[0])}">Ver chapas</button></td></tr>`).join("")}</tbody></table></div></details>`;
 }
-function renderEditor() {
-  state.board = Math.max(
-    0,
-    Math.min(state.board, state.draft.boards.length - 1),
-  );
-  annotate();
-  const p = state.draft,
-    board = p.boards[state.board],
-    metrics = p.metrics,
-    can = canEditPlan(),
-    used = new Set(p.boards.flatMap((b) => b.pieces.map((p) => p.unitId))),
-    missing = units().filter((p) => !used.has(p.unitId)),
-    selected = board?.pieces.find((p) => p.unitId === state.selected),
-    original = units().find((p) => p.unitId === selected?.unitId);
-  const report =
-    !state.dirty && p.id
-      ? buildReport(
-          p,
-          p.projetoSnapshot || state.project,
-          state.pieces,
-          state.user.company,
-        )
-      : null;
-  shell(
-    `<div class="row between no-print"><button id="back-detail">← Peças e histórico</button><div class="row">${can ? `<button id="undo" ${state.undo.length ? "" : "disabled"}>Desfazer</button><button id="redo" ${state.redo.length ? "" : "disabled"}>Refazer</button><button id="save-plan" class="primary">Validar e salvar</button>` : ""}<span class="tag ${state.dirty ? "warn" : ""}">${state.dirty ? "Alterações não validadas" : p.retalhosRegistrados ? "Produção confirmada" : p.status === "aprovado" ? "Revisão aprovada" : "Em revisão"}</span></div></div>${state.dirty ? '<div class="notice no-print">As posições foram alteradas. Valide e salve para reconstruir a sequência de cortes e atualizar os indicadores.</div>' : ""}${p.projectVersion !== state.project.versao ? '<div class="notice no-print">Este plano pertence a uma revisão anterior das peças. Ele serve para consulta. Gere um novo plano.</div>' : ""}${metrics ? `<div class="stats no-print" style="margin-top:15px"><div class="stat"><span>Chapas novas</span><strong>${metrics.chapasNovas}</strong></div><div class="stat"><span>Aproveitamento${state.dirty ? " salvo" : ""}</span><strong>${fmt(metrics.aproveitamento)}%</strong></div><div class="stat"><span>Maior sobra útil${state.dirty ? " salva" : ""}</span><strong>${fmt(metrics.maiorRetalho / 1e6, 3)} m²</strong></div><div class="stat"><span>Custo de chapas${state.dirty ? " salvo" : ""}</span><strong>${money(metrics.custoChapas)}</strong></div></div>` : ""}<section class="card no-print"><div class="row editor-controls"><button id="editor-prev" ${state.board <= 0 ? "disabled" : ""}>← Anterior</button><button id="editor-next" ${state.board >= p.boards.length - 1 ? "disabled" : ""}>Próxima →</button><label style="flex:1">Chapa<select id="board-select">${p.boards.map((b, i) => `<option value="${i}" ${state.board === i ? "selected" : ""}>${esc(boardLabel(b, i))}</option>`).join("")}</select></label>${can ? '<button id="add-board">+ Chapa / sobra</button><button id="remove-board">Remover chapa vazia</button>' : ""}</div><div class="editor-layout" style="margin-top:16px"><div>${board ? `<div class="row between"><h3>${esc(board.stock.acabamento)} <span class="thickness-badge">${board.stock.espessura} mm</span> · ${fmt(board.stock.comprimento)} × ${fmt(board.stock.largura)} mm</h3><small>Desenho em cm · posição X/Y em mm · sobras brancas</small></div><section id="editor-canvas-panel" class="canvas-panel"><div class="zoom-toolbar"><span>Visualização</span><button type="button" data-zoom-out aria-label="Diminuir zoom">−</button><output data-zoom-label aria-live="polite">100%</output><button type="button" data-zoom-in aria-label="Aumentar zoom">+</button><button type="button" data-zoom-fit>Ajustar à tela</button><button type="button" data-zoom-expand>Tela cheia</button></div><div id="editor-viewport" class="canvas" data-viewport tabindex="0" aria-label="Área da chapa com zoom"><div data-surface>${drawBoard(board, state.selected, !state.dirty && state.cut?.chapa === board.id ? state.cut : null, esc, { showRemnants: !state.dirty })}</div></div><small class="zoom-help">Ctrl + roda: zoom. Arraste o fundo ampliado para navegar. As medidas das peças permanecem iguais.</small></section>` : '<div class="empty canvas">Adicione uma chapa para começar.</div>'}${missing.length ? `<h3 style="margin-top:15px">Unidades sem posição (${missing.length})</h3><div class="tray">${missing.map((p) => `<button data-place="${esc(p.unitId)}" ${can && board && key(p) === key(board.stock) ? "" : "disabled"} title="${esc(p.descricao)}">${esc(p.codigo)} · ${fmt(p.largura)} × ${fmt(p.comprimento)}</button>`).join("")}</div>` : '<p class="muted" style="margin-top:12px">Todas as unidades estão posicionadas.</p>'}</div><aside class="inspector"><h3>Peça selecionada</h3>${
+function bindInspector(p,board,selected) {
+  if ($("#position-form"))
+    $("#position-form").onsubmit = (event) => {
+      event.preventDefault();
+      const data = new FormData(event.target);
+      checkpoint();
+      selected.x = num(data, "x");
+      selected.y = num(data, "y");
+      renderEditor();
+    };
+  click("rotate", () => {
+    checkpoint();
+    [selected.w, selected.h] = [selected.h, selected.w];
+    renderEditor();
+  });
+  click("unplace", () => {
+    checkpoint();
+    board.pieces = board.pieces.filter((q) => q.unitId !== selected.unitId);
+    state.selected = null;
+    renderEditor();
+  });
+  click("transfer", () => {
+    const target = p.boards.find((b) => b.id === $("[name=destination]").value);
+    if (!target) throw new Error("Adicione outra chapa do mesmo material.");
+    checkpoint();
+    board.pieces = board.pieces.filter((q) => q.unitId !== selected.unitId);
+    target.pieces.push({
+      ...selected,
+      x: target.stock.refilos.esquerda,
+      y: target.stock.refilos.superior,
+    });
+    state.board = p.boards.indexOf(target);
+    renderEditor();
+  });
+}
+function inspectorContent(p,board,can,selected,original) {
+  return `<h3>Peça selecionada</h3>${
       selected
         ? `<p><strong>${esc(selected.codigo)}</strong><br>${esc(selected.descricao)}<br>${fmt(selected.w)} × ${fmt(selected.h)} mm</p>${
             can
@@ -811,7 +834,33 @@ function renderEditor() {
               : "<p>Consulta do plano.</p>"
           }`
         : '<p class="muted">Toque em uma peça. Para ajustar, arraste ou informe X e Y.</p>'
-    }<hr><small>Dimensões das peças não são alteradas pelo editor. O giro segue a permissão da lista de peças.</small></aside></div></section>${!state.dirty && p.id ? materialAnalysis(p) : ""}${!state.dirty && p.steps ? `<section class="card no-print"><div class="row between"><h2>Sequência de cortes internos</h2><button id="clear-cut">Limpar destaque</button></div><p class="muted">Cortes passantes no bloco indicado; as posições são coordenadas do desenho original. Refilos externos não estão incluídos nestes passos.</p><div class="steps">${p.steps.map((s, i) => `<button data-step="${i}">${i + 1}. ${esc(s.chapa)} · ${s.eixo === "x" ? "Vertical (X)" : "Horizontal (Y)"} em ${fmt(s.posicao)} mm · bloco ${fmt(s.bloco.w)} × ${fmt(s.bloco.h)} mm · fase ${s.fase}</button>`).join("")}</div></section>` : ""}<section class="card no-print"><h2>Revisão e saída</h2><p>Confira o plano com o operador. A aprovação registra sua revisão das regras implementadas; os parâmetros específicos da Titanium ainda precisam ser validados.</p><div class="actions">${can && !state.dirty && p.id ? `<button id="approve" class="primary">Aprovar revisão</button>${p.status === "aprovado" ? '<button id="release">Retornar à revisão</button>' : ""}` : ""}${can && !state.dirty && p.id ? '<button id="refine-plan">Melhorar este plano</button>' : ""}<button id="download-pdf" class="primary" ${state.dirty || !p.id ? "disabled" : ""}>Baixar plano de corte PDF</button><button id="download-labels" title="Etiquetas da ficha preservada no plano salvo" ${state.dirty || !p.id || !p.pecasSnapshot?.length ? "disabled" : ""}>Baixar etiquetas PDF</button><button id="print-plan" ${state.dirty || !p.id ? "disabled" : ""}>Imprimir plano</button><button id="export-plan" ${state.dirty || p.status !== "aprovado" ? "disabled" : ""}>Baixar JSON do plano</button>${editable() && !state.dirty && p.status === "aprovado" && !p.retalhosRegistrados ? '<button id="register-scraps">Confirmar produção e registrar sobras</button>' : ""}<button disabled title="Leitor de referência disponível; exportação depende da homologação da integração">Exportar Titanium .lote · pendente</button></div><p class="muted">Etiquetas: uma página de 100 × 60 mm por unidade, com medidas em cm. Imprima em tamanho real (100%). Bordas mantêm a referência do cadastro original. O JSON é o formato interno de revisão do sistema. Não é um programa de corte para a máquina.</p></section>${report ? `<details id="report-preview" class="report-preview no-print" open><summary>Plano de corte · Chapa ${state.board + 1} de ${report.boards.length}</summary><div class="report-nav" role="group" aria-label="Navegar pelas chapas do relatório"><button type="button" id="report-prev" ${state.board === 0 ? "disabled" : ""}>← Anterior</button><label>Ver chapa<select id="report-board-select">${p.boards.map((b, i) => `<option value="${i}" ${state.board === i ? "selected" : ""}>${esc(boardLabel(b, i))}</option>`).join("")}</select></label><button type="button" id="report-next" ${state.board === p.boards.length - 1 ? "disabled" : ""}>Próxima →</button></div>${reportSections({ ...report, boards: [report.boards[state.board]] }, "screen")}</details><div id="print-area" class="print-only">${reportSections(report, "print")}</div>` : ""}`,
+    }<hr><small>Dimensões das peças não são alteradas pelo editor. O giro segue a permissão da lista de peças.</small>`;
+}
+function selectPiece(id) {
+  state.selected = id;
+  const p=state.draft,board=p.boards[state.board],selected=board?.pieces.find(piece=>piece.unitId===id);
+  document.querySelectorAll('#board-svg rect.part').forEach(rect=>rect.classList.toggle('selected',rect.dataset.unit===id));
+  const inspector=document.querySelector('.inspector');
+  if(inspector)inspector.innerHTML=inspectorContent(p,board,canEditPlan(),selected,unitById(id));
+  bindInspector(p,board,selected);
+}
+function renderEditor() {
+  state.board = Math.max(
+    0,
+    Math.min(state.board, state.draft.boards.length - 1),
+  );
+  const annotated = annotate();
+  const p = state.draft,
+    board = p.boards[state.board],
+    metrics = p.metrics,
+    can = canEditPlan(),
+    used = new Set(p.boards.flatMap((b) => b.pieces.map((p) => p.unitId))),
+    missing = units().filter((p) => !used.has(p.unitId)),
+    selected = board?.pieces.find((p) => p.unitId === state.selected),
+    original = unitById(selected?.unitId);
+  const report = !state.dirty && p.id ? annotated : null;
+  shell(
+    `<div class="row between no-print"><button id="back-detail">← Peças e histórico</button><div class="row">${can ? `<button id="undo" ${state.undo.length ? "" : "disabled"}>Desfazer</button><button id="redo" ${state.redo.length ? "" : "disabled"}>Refazer</button><button id="save-plan" class="primary">Validar e salvar</button>` : ""}<span class="tag ${state.dirty ? "warn" : ""}">${state.dirty ? "Alterações não validadas" : p.retalhosRegistrados ? "Produção confirmada" : p.status === "aprovado" ? "Revisão aprovada" : "Em revisão"}</span></div></div>${state.dirty ? '<div class="notice no-print">As posições foram alteradas. Valide e salve para reconstruir a sequência de cortes e atualizar os indicadores.</div>' : ""}${p.projectVersion !== state.project.versao ? '<div class="notice no-print">Este plano pertence a uma revisão anterior das peças. Ele serve para consulta. Gere um novo plano.</div>' : ""}${metrics ? `<div class="stats no-print" style="margin-top:15px"><div class="stat"><span>Chapas novas</span><strong>${metrics.chapasNovas}</strong></div><div class="stat"><span>Aproveitamento${state.dirty ? " salvo" : ""}</span><strong>${fmt(metrics.aproveitamento)}%</strong></div><div class="stat"><span>Maior sobra útil${state.dirty ? " salva" : ""}</span><strong>${fmt(metrics.maiorRetalho / 1e6, 3)} m²</strong></div><div class="stat"><span>Custo de chapas${state.dirty ? " salvo" : ""}</span><strong>${money(metrics.custoChapas)}</strong></div></div>` : ""}<section class="card no-print"><div class="row editor-controls"><button id="editor-prev" ${state.board <= 0 ? "disabled" : ""}>← Anterior</button><button id="editor-next" ${state.board >= p.boards.length - 1 ? "disabled" : ""}>Próxima →</button><label style="flex:1">Chapa<select id="board-select">${p.boards.map((b, i) => `<option value="${i}" ${state.board === i ? "selected" : ""}>${esc(boardLabel(b, i))}</option>`).join("")}</select></label>${can ? '<button id="add-board">+ Chapa / sobra</button><button id="remove-board">Remover chapa vazia</button>' : ""}</div><div class="editor-layout" style="margin-top:16px"><div>${board ? `<div class="row between"><h3>${esc(board.stock.acabamento)} <span class="thickness-badge">${board.stock.espessura} mm</span> · ${fmt(board.stock.comprimento)} × ${fmt(board.stock.largura)} mm</h3><small>Desenho em cm · posição X/Y em mm · sobras brancas</small></div><section id="editor-canvas-panel" class="canvas-panel"><div class="zoom-toolbar"><span>Visualização</span><button type="button" data-zoom-out aria-label="Diminuir zoom">−</button><output data-zoom-label aria-live="polite">100%</output><button type="button" data-zoom-in aria-label="Aumentar zoom">+</button><button type="button" data-zoom-fit>Ajustar à tela</button><button type="button" data-zoom-expand>Tela cheia</button></div><div id="editor-viewport" class="canvas" data-viewport tabindex="0" aria-label="Área da chapa com zoom"><div data-surface>${drawBoard(board, state.selected, !state.dirty && state.cut?.chapa === board.id ? state.cut : null, esc, { showRemnants: !state.dirty })}</div></div><small class="zoom-help">Ctrl + roda: zoom. Arraste o fundo ampliado para navegar. As medidas das peças permanecem iguais.</small></section>` : '<div class="empty canvas">Adicione uma chapa para começar.</div>'}${missing.length ? `<h3 style="margin-top:15px">Unidades sem posição (${missing.length})</h3><div class="tray">${missing.map((p) => `<button data-place="${esc(p.unitId)}" ${can && board && key(p) === key(board.stock) ? "" : "disabled"} title="${esc(p.descricao)}">${esc(p.codigo)} · ${fmt(p.largura)} × ${fmt(p.comprimento)}</button>`).join("")}</div>` : '<p class="muted" style="margin-top:12px">Todas as unidades estão posicionadas.</p>'}</div><aside class="inspector">${inspectorContent(p,board,can,selected,original)}</aside></div></section>${!state.dirty && p.id ? materialAnalysis(p) : ""}${!state.dirty && p.steps ? `<section class="card no-print"><div class="row between"><h2>Sequência de cortes internos</h2><button id="clear-cut">Limpar destaque</button></div><p class="muted">Cortes passantes no bloco indicado; as posições são coordenadas do desenho original. Refilos externos não estão incluídos nestes passos.</p><div class="steps">${p.steps.map((s, i) => `<button data-step="${i}">${i + 1}. ${esc(s.chapa)} · ${s.eixo === "x" ? "Vertical (X)" : "Horizontal (Y)"} em ${fmt(s.posicao)} mm · bloco ${fmt(s.bloco.w)} × ${fmt(s.bloco.h)} mm · fase ${s.fase}</button>`).join("")}</div></section>` : ""}<section class="card no-print"><h2>Revisão e saída</h2><p>Confira o plano com o operador. A aprovação registra sua revisão das regras implementadas; os parâmetros específicos da Titanium ainda precisam ser validados.</p><div class="actions">${can && !state.dirty && p.id ? `<button id="approve" class="primary">Aprovar revisão</button>${p.status === "aprovado" ? '<button id="release">Retornar à revisão</button>' : ""}` : ""}${can && !state.dirty && p.id ? '<button id="refine-plan">Melhorar este plano</button>' : ""}<button id="download-pdf" class="primary" ${state.dirty || !p.id ? "disabled" : ""}>Baixar plano de corte PDF</button><button id="download-labels" title="Etiquetas da ficha preservada no plano salvo" ${state.dirty || !p.id || !p.pecasSnapshot?.length ? "disabled" : ""}>Baixar etiquetas PDF</button><button id="print-plan" ${state.dirty || !p.id ? "disabled" : ""}>Imprimir plano</button><button id="export-plan" ${state.dirty || p.status !== "aprovado" ? "disabled" : ""}>Baixar JSON do plano</button>${editable() && !state.dirty && p.status === "aprovado" && !p.retalhosRegistrados ? '<button id="register-scraps">Confirmar produção e registrar sobras</button>' : ""}<button disabled title="Leitor de referência disponível; exportação depende da homologação da integração">Exportar Titanium .lote · pendente</button></div><p class="muted">Etiquetas: uma página de 100 × 60 mm por unidade, com medidas em cm. Imprima em tamanho real (100%). Bordas mantêm a referência do cadastro original. O JSON é o formato interno de revisão do sistema. Não é um programa de corte para a máquina.</p></section>${report ? `<details id="report-preview" class="report-preview no-print" open><summary>Plano de corte · Chapa ${state.board + 1} de ${report.boards.length}</summary><div class="report-nav" role="group" aria-label="Navegar pelas chapas do relatório"><button type="button" id="report-prev" ${state.board === 0 ? "disabled" : ""}>← Anterior</button><label>Ver chapa<select id="report-board-select">${p.boards.map((b, i) => `<option value="${i}" ${state.board === i ? "selected" : ""}>${esc(boardLabel(b, i))}</option>`).join("")}</select></label><button type="button" id="report-next" ${state.board === p.boards.length - 1 ? "disabled" : ""}>Próxima →</button></div>${reportSections({ ...report, boards: [report.boards[state.board]] }, "screen")}</details><div id="print-area" class="print-only"></div>` : ""}`,
     "Editor de chapas",
     state.project.nome,
   );
@@ -858,6 +907,7 @@ function renderEditor() {
   click("undo", () => {
     state.redo.push(structuredClone(p.boards));
     p.boards = state.undo.pop();
+    state.draftRevision++;
     state.dirty = true;
     state.board = Math.max(0, Math.min(state.board, p.boards.length - 1));
     state.cut = null;
@@ -866,18 +916,20 @@ function renderEditor() {
   click("redo", () => {
     state.undo.push(structuredClone(p.boards));
     p.boards = state.redo.pop();
+    state.draftRevision++;
     state.dirty = true;
     state.board = Math.max(0, Math.min(state.board, p.boards.length - 1));
     state.cut = null;
     renderEditor();
   });
+  const renderedRevision = state.draftRevision;
   if (board && can)
     setupDrag(
       $("#board-svg"),
       board,
-      (id) => {
-        state.selected = id;
-        renderEditor();
+      id => {
+        if (state.draftRevision !== renderedRevision) { state.selected=id; renderEditor(); }
+        else selectPiece(id);
       },
       (id, x, y) => {
         const piece = board.pieces.find((q) => q.unitId === id);
@@ -893,14 +945,13 @@ function renderEditor() {
     document.querySelectorAll("[data-unit]").forEach(
       (el) =>
         (el.onclick = () => {
-          state.selected = el.dataset.unit;
-          renderEditor();
+          selectPiece(el.dataset.unit);
         }),
     );
   document.querySelectorAll("[data-place]").forEach(
     (el) =>
       (el.onclick = () => {
-        const o = units().find((q) => q.unitId === el.dataset.place);
+        const o = unitById(el.dataset.place);
         const position = freePosition(board, o, p.machine);
         if (!position) {
           toast(
@@ -914,39 +965,7 @@ function renderEditor() {
         renderEditor();
       }),
   );
-  if ($("#position-form"))
-    $("#position-form").onsubmit = (event) => {
-      event.preventDefault();
-      const data = new FormData(event.target);
-      checkpoint();
-      selected.x = num(data, "x");
-      selected.y = num(data, "y");
-      renderEditor();
-    };
-  click("rotate", () => {
-    checkpoint();
-    [selected.w, selected.h] = [selected.h, selected.w];
-    renderEditor();
-  });
-  click("unplace", () => {
-    checkpoint();
-    board.pieces = board.pieces.filter((q) => q.unitId !== selected.unitId);
-    state.selected = null;
-    renderEditor();
-  });
-  click("transfer", () => {
-    const target = p.boards.find((b) => b.id === $("[name=destination]").value);
-    if (!target) throw new Error("Adicione outra chapa do mesmo material.");
-    checkpoint();
-    board.pieces = board.pieces.filter((q) => q.unitId !== selected.unitId);
-    target.pieces.push({
-      ...selected,
-      x: target.stock.refilos.esquerda,
-      y: target.stock.refilos.superior,
-    });
-    state.board = p.boards.indexOf(target);
-    renderEditor();
-  });
+  bindInspector(p,board,selected);
   click("save-plan", savePlan);
   click("approve", async () => {
     if (
@@ -973,7 +992,7 @@ function renderEditor() {
     await loadProject();
     openPlan(result);
   });
-  click("print-plan", () => window.print());
+  click("print-plan", () => { preparePrint(); window.print(); });
   click("download-pdf", () => downloadPdf(`/planos/${p.id}/relatorio.pdf`, `plano-de-corte-${p.id}.pdf`));
   click("download-labels", () => downloadPdf(`/planos/${p.id}/etiquetas.pdf`, `etiquetas-${p.id}.pdf`));
   click("export-plan", async () => {
@@ -1121,6 +1140,14 @@ async function savePlan() {
   openPlan(result);
   toast("Plano salvo com sequência de cortes reconstruída.");
 }
+function preparePrint() {
+  const area=document.getElementById("print-area");
+  if(!area || !state.draft || state.dirty || area.childElementCount)return;
+  const report=annotate();
+  if(report)area.innerHTML=reportSections(report,"print");
+}
+window.addEventListener("beforeprint",preparePrint);
+window.addEventListener("afterprint",()=>document.getElementById("print-area")?.replaceChildren());
 window.addEventListener("beforeunload", (event) => {
   if (state.dirty) {
     event.preventDefault();
@@ -1135,7 +1162,7 @@ window.addEventListener("hashchange", () => {
     renderAuth();
   }
 });
-app.innerHTML = `<main class="access-startup" role="status"><img src="/assets/pontual-logo.png" alt="Pontual Móveis" width="240"><span class="connection-dot"></span><p>Preparando seu ambiente…</p></main>`;
+showLoading(app,"Preparando seu ambiente…");
 if (/^#(?:redefinir=|google)/.test(window.location.hash)) {
   await renderAuth();
 } else {

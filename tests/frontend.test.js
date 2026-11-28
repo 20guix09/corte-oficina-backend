@@ -152,6 +152,7 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
         clientY: 100,
       }),
     );
+    assert.equal(el("#board-svg"), svg, "Selecionar uma peça preserva o desenho e a navegação do editor");
     assert.ok(el("#position-form"));
     assert.equal(el("#rotate").disabled, true);
     el("#position-form [name=y]").value = "1000";
