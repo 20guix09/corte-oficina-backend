@@ -115,6 +115,7 @@ test("relatório navega entre espessuras, zoom preserva peças e reotimização 
       before,
     );
     assert.equal(el("#download-pdf").disabled, false);
+    assert.ok(el(".workspace-bar").classList.contains("no-print"));
     assert.equal(el("#print-area").childElementCount,0,"O relatório de todas as chapas não é desenhado antes de imprimir");
     let printed=false;
     window.print=()=>{printed=true;assert.equal(el("#print-area").querySelectorAll('.cut-report').length,2);};

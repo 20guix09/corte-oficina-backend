@@ -9,7 +9,7 @@ export function showLoading(root, stage) {
 export function taskLoading(text) {
   const doc = window.document;
   let host = doc.querySelector('#task-loading');
-  if (!host) { host = doc.createElement('div'); host.id = 'task-loading'; host.className = 'task-loading'; host.setAttribute('role','status'); host.setAttribute('aria-live','polite'); doc.body.append(host); }
+  if (!host) { host = doc.createElement('div'); host.id = 'task-loading'; host.className = 'task-loading no-print'; host.setAttribute('role','status'); host.setAttribute('aria-live','polite'); doc.body.append(host); }
   const token = Symbol(); host.taskToken = token;
   host.replaceChildren();
   const mark = doc.createElement('span'), label = doc.createElement('span');
