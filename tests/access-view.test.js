@@ -93,3 +93,27 @@ test("formulário bloqueia envio duplicado e troca de tela limpa os erros", asyn
   assert.equal(v.calls.length,1);
   assert.equal(v.boots(),1);
 });
+
+test("entrada aparece enquanto conecta, preserva campos digitados e permite tentar conexão novamente", async t=>{
+  const dom=new JSDOM("<div id='root'></div>",{url:'https://example.test/'});
+  const saved=[globalThis.window,globalThis.FormData];
+  globalThis.window=dom.window;globalThis.FormData=dom.window.FormData;
+  t.after(()=>{[globalThis.window,globalThis.FormData]=saved;dom.window.close();});
+  const root=dom.window.document.querySelector('#root');
+  let resolve,attempts=0;
+  const mounted=mountAccess(root,async()=>{
+    attempts++;
+    if(attempts===1) return await new Promise(done=>{resolve=done;});
+    return {registrationEnabled:false,installation:{name:'Pontual'}};
+  },async()=>{});
+  assert.equal(root.querySelector('[type=submit]').disabled,true);
+  const email=root.querySelector('[name=email]');email.value='pessoa@example.test';email.focus();
+  resolve({registrationEnabled:false,installation:{name:'Pontual'}});await mounted;
+  assert.equal(root.querySelector('[name=email]').value,'pessoa@example.test');
+  assert.equal(dom.window.document.activeElement.name,'email');
+  assert.equal(root.querySelector('[type=submit]').disabled,false);
+  await mountAccess(root,async()=>{throw new Error('Unexpected token <, documento interno');},async()=>{});
+  assert.equal(root.querySelector('[type=submit]').disabled,true);
+  assert.doesNotMatch(root.textContent,/Unexpected|documento interno/);
+  assert.ok(root.querySelector('#retry-connection'));
+});

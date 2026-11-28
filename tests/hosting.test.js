@@ -50,3 +50,13 @@ test("backend protege entrada direta, exige convite e aceita sessão pela origem
   assert.equal((await fetch(base+"/api/projetos",{headers:{...headers,Cookie:cookie}})).status,200);
   assert.equal((await fetch(base+"/api/projetos",{method:"POST",headers:{...headers,Origin:"https://outro.test",Cookie:cookie},body:'{"nome":"Intruso"}'})).status,403);
 });
+
+test("Pages converte página HTML de inicialização em indisponibilidade JSON sem repetir POST",async()=>{
+  let sends=0;
+  const result=await proxyApi(new Request('https://oficina.pages.dev/api/auth/login',{method:'POST',body:'{}'}),{BACKEND_ORIGIN:'https://api.example.test',PROXY_TOKEN:'privado'},async()=>{
+    sends++;return new Response('<!DOCTYPE html><p>informação interna do provedor</p>',{headers:{'Content-Type':'text/html; charset=utf-8'}});
+  });
+  assert.equal(sends,1);assert.equal(result.status,503);assert.equal(result.headers.get('Retry-After'),'3');
+  assert.equal(result.headers.get('Cache-Control'),'no-store');
+  const body=await result.json();assert.equal(body.retryable,true);assert.doesNotMatch(JSON.stringify(body),/privado|DOCTYPE|interna/);
+});

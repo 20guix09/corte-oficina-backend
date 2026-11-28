@@ -1,3 +1,4 @@
+import { requestJson, readJson } from "./api-client.js";
 import { icon, themeControl } from "./interface.js";
 import { mountAccess } from "./access-view.js";
 import { drawBoard, setupDrag } from "./editor.js";
@@ -61,7 +62,7 @@ const units = () =>
 const path = () => `/api/projetos/${state.project.id}`;
 async function downloadPdf(route, filename) {
   const response = await fetch(path() + route, {credentials: "same-origin"});
-  if (!response.ok) throw new Error((await response.json()).erro || "Não foi possível gerar o PDF.");
+  if (!response.ok) await readJson(response);
   const url = URL.createObjectURL(await response.blob()), a = document.createElement("a");
   a.href = url;
   a.download = filename;
@@ -75,22 +76,13 @@ function toast(message) {
   toast.timer = window.setTimeout(() => ($("#toast").hidden = true), 5500);
 }
 async function api(url, method = "GET", body) {
-  const response = await fetch(url, {
-    method,
-    credentials: "same-origin",
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const result = response.status === 204 ? {} : await response.json();
-  if (!response.ok) {
-    if (response.status === 401 && state.user) {
-      state.user = null;
-      renderAuth();
-    }
-    throw new Error(result.erro || "Não foi possível concluir.");
+  try { return await requestJson(url, method, body); }
+  catch (error) {
+    if (error.status === 401 && state.user) { state.user = null; renderAuth(); }
+    throw error;
   }
-  return result;
 }
+
 function click(id, action) {
   const el = document.getElementById(id);
   if (el)
@@ -986,7 +978,7 @@ function renderEditor() {
   click("download-labels", () => downloadPdf(`/planos/${p.id}/etiquetas.pdf`, `etiquetas-${p.id}.pdf`));
   click("export-plan", async () => {
     const response = await fetch(path() + `/planos/${p.id}/exportar`);
-    if (!response.ok) throw new Error((await response.json()).erro);
+    if (!response.ok) await readJson(response);
     const url = URL.createObjectURL(await response.blob()),
       a = document.createElement("a");
     a.href = url;
@@ -1143,6 +1135,7 @@ window.addEventListener("hashchange", () => {
     renderAuth();
   }
 });
+app.innerHTML = `<main class="access-startup" role="status"><img src="/assets/pontual-logo.png" alt="Pontual Móveis" width="240"><span class="connection-dot"></span><p>Preparando seu ambiente…</p></main>`;
 if (/^#(?:redefinir=|google)/.test(window.location.hash)) {
   await renderAuth();
 } else {

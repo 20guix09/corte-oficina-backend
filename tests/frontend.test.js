@@ -117,7 +117,7 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
       plans.push(p);
       result = { dados: p };
     } else throw new Error("API inesperada " + url);
-    return { ok: true, status: 200, json: async () => result };
+    return Response.json(result);
   };
   const tick = () => new Promise((r) => setTimeout(r, 20)),
     el = (s) => document.querySelector(s);

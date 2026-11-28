@@ -22,11 +22,18 @@ export async function proxyApi(request, env, send = fetch) {
       ...(!["GET", "HEAD"].includes(request.method) ? { body: request.body, duplex: "half" } : {}),
       signal: AbortSignal.timeout(60000),
     }));
+    // O Render gratuito pode devolver uma página de inicialização em HTML.
+    // Não repita POST: uma operação pode já ter sido recebida pelo servidor.
+    if (upstream.headers.get("Content-Type")?.includes("text/html") && !(upstream.status >= 300 && upstream.status < 400)) {
+      await upstream.body?.cancel();
+      return Response.json({ erro: "O servidor está iniciando ou temporariamente indisponível. Aguarde alguns instantes e tente novamente.", retryable: true },
+        {status:503,headers:{"Cache-Control":"no-store","Retry-After":"3"}});
+    }
     const response = new Response(upstream.body, upstream);
     response.headers.set("Cache-Control", "no-store");
     return response;
   } catch {
-    return Response.json({ erro: "O servidor está iniciando ou indisponível. Tente novamente em alguns instantes." }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    return Response.json({ erro: "O servidor está iniciando ou indisponível. Tente novamente em alguns instantes.", retryable: true }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }
 

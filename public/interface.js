@@ -1,4 +1,6 @@
 const paths = {
+  arrow:'<path d="M7 17 17 7M7 7h10v10"/>',
+  shield:'<path d="M12 3 4 6v6c0 4 8 9 8 9s8-5 8-9V6z"/><path d="m8 12 3 3 5-6"/>',
   projetos:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4m8-4v4M3 10h18m-13 4h3m3 0h2m-8 3h3"/>',
   materiais:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 10h18M10 10v11"/>',
   retalhos:'<path d="M3 4h11v7h7v10H3zM14 4l7 7M3 15h9m0-4v10"/>',
