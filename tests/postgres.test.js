@@ -19,8 +19,10 @@ async function setup(t, options = {}) {
   for (const file of (await readdir(new URL("../supabase/migrations/",import.meta.url))).filter(f=>f.endsWith(".sql")).sort())
     await db.exec(await readFile(new URL("../supabase/migrations/"+file,import.meta.url),"utf8"));
   await db.exec("SET ROLE corte_backend");
+  const queries = [];
   let tail = Promise.resolve();
   const query = async (sql, values) => {
+    queries.push(sql);
     const r = await db.query(sql, values);
     return { rows:r.rows, rowCount:r.affectedRows ?? r.rows.length };
   };
@@ -49,7 +51,7 @@ async function setup(t, options = {}) {
       return {status:r.status,body:data};
     };
   };
-  return {store,pool,client};
+  return {store,pool,client,queries};
 }
 const signup = email => ({nome:"Pessoa",empresa:"Oficina",email,senha:"senha-exemplo-123",confirmar:"senha-exemplo-123",termos:true});
 
@@ -155,4 +157,37 @@ test("migração preserva IDs, contas e revisões do SQLite e recusa destino ocu
   assert.equal((await store.get("company","project",original.id)).nome,"Pedido preservado");
   assert.equal((await store.get("company","piece",piece.id)).quantidade,3);
   assert.equal((await store.get("company","piece",piece.id)).versao,2);
+});
+
+
+test("abertura consolidada reduz consultas, mantém dados atuais e isola outra empresa",async t=>{
+  const {store,client,queries}=await setup(t),a=client(),b=client();
+  await a("/api/auth/register","POST",signup("workspace-a@example.test"));
+  await b("/api/auth/register","POST",signup("workspace-b@example.test"));
+  const project=(await a("/api/projetos","POST",{nome:"Projeto privado A"})).body.dados;
+  const foreign=(await b("/api/projetos","POST",{nome:"Projeto privado B"})).body.dados;
+  let start=queries.length;
+  const me=await a("/api/auth/me"),materials=await a("/api/materiais"),scraps=await a("/api/retalhos"),machine=await a("/api/maquina"),projects=await a("/api/projetos");
+  const before=queries.length-start;
+  start=queries.length;
+  const workspace=await a("/api/workspace"),after=queries.length-start,data=workspace.body.dados;
+  assert.equal(workspace.status,200);
+  assert.deepEqual(data.user,me.body.dados);
+  assert.deepEqual(data.projects,projects.body.dados);
+  assert.deepEqual(data.materials,materials.body.dados);
+  assert.deepEqual(data.scraps,scraps.body.dados);
+  assert.deepEqual(data.machine,machine.body.dados);
+  assert.ok(after<=5,`Consultas consolidadas: ${after}`);
+  assert.ok(after<before/2,`Antes ${before}, depois ${after}`);
+  t.diagnostic(`Abertura: ${before} → ${after} consultas PostgreSQL; 5 → 1 chamadas HTTP.`);
+  assert.doesNotMatch(JSON.stringify(data),/password|hash|Projeto privado B/);
+  const view=await a("/api/workspace?projeto="+project.id);
+  assert.equal(view.body.dados.project.id,project.id);
+  assert.deepEqual(view.body.dados.pieces,[]);
+  assert.equal((await a("/api/workspace?projeto="+foreign.id)).status,404);
+  assert.equal((await client()("/api/workspace")).status,401);
+  await a("/api/projetos/"+project.id,"PUT",{nome:"Atualizado",versao:project.versao});
+  assert.equal((await a("/api/workspace")).body.dados.projects[0].nome,"Atualizado");
+  // O contexto RLS continua restrito à transação, inclusive na leitura em lote.
+  assert.deepEqual((await store.db.prepare("SELECT id FROM records").all()),[]);
 });

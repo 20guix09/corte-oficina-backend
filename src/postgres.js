@@ -86,6 +86,17 @@ export async function openPostgresStore(connectionString, { pool: suppliedPool, 
         projectId === undefined ? [company, kind] : [company, kind, projectId],
       )).rows.map(decode));
     },
+    listGroups(company, kinds, projectId) {
+      return scoped(company, async () => {
+        const rows = (await raw(
+          "SELECT * FROM corte_oficina.records WHERE company_id=$1 AND kind=ANY($2::text[])" +
+          (projectId === undefined ? "" : " AND (kind=ANY($4::text[]) OR project_id=$3 OR (kind='project' AND id=$3))") +
+          " ORDER BY created_at,id",
+          projectId === undefined ? [company,kinds] : [company,kinds,projectId,["material","scrap","machine"]],
+        )).rows;
+        return Object.fromEntries(kinds.map(kind => [kind, rows.filter(row => row.kind === kind).map(decode)]));
+      });
+    },
     create(company, kind, data, projectId = null) {
       return scoped(company, async () => {
         const id = randomUUID(), now = new Date().toISOString();

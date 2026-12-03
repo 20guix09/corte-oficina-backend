@@ -2,6 +2,7 @@ import {
   materialKey,
   whiteRotationRule,
   DEFAULT_SHEET,
+  importOrientation,
 } from "../../public/domain.js";
 import { material } from "../validation.js";
 const dimension = (value, fallback) => {
@@ -69,4 +70,20 @@ export async function ensureCatalog(store, company, lines) {
     mapping.set(key, stock);
   }
   return { mapping, created, reused, materials: [...mapping.values()] };
+}
+
+// Evita executar a preparação transacional a cada abertura de um projeto já atualizado.
+export function needsCatalogPreparation(pieces, materials, machine, produced = false) {
+  const catalog = new Map(materials.map(m => [materialKey(m),m]));
+  return pieces.some(p => {
+    const stock = catalog.get(materialKey(p));
+    if (!stock || stock.giroPadrao === undefined ||
+        ["fornecedor","linha","descricaoMaterial","codigoMaterial"].some(k => !stock[k] && p[k])) return true;
+    if (produced || p.giroOrigem === "manual") return false;
+    const fixedFlag = machine?.perfilCadastros === "pontual" && ["Y","N"].includes(String(p.orientacaoXml || "").trim().toUpperCase());
+    const legacyWhite = p.giroOrigem === undefined && p.orientacaoXml && !p.giroPermitido && stock.giroPadrao === true;
+    if (!fixedFlag && !legacyWhite) return false;
+    const orientation = importOrientation(p,stock,machine?.perfilCadastros);
+    return (p.rotacaoFixa ?? 0) !== orientation.rotacaoFixa || p.giroPermitido !== orientation.giroPermitido || p.giroOrigem !== orientation.giroOrigem;
+  });
 }

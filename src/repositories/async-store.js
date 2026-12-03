@@ -23,6 +23,14 @@ export function asyncSqliteStore(raw) {
       [name, (...args) => run(() => fn(...args))])),
     ...Object.fromEntries(["get", "list", "create", "update", "remove", "touchProject"].map(name =>
       [name, (...args) => run(() => raw[name](...args))])),
+    listGroups(company, kinds, projectId) {
+      return run(() => Object.fromEntries(kinds.map(kind => [kind,
+        projectId === undefined || ["material","scrap","machine"].includes(kind)
+          ? raw.list(company,kind)
+          : kind === "project" ? raw.list(company,kind).filter(row => row.id === projectId)
+          : raw.list(company,kind,projectId),
+      ])));
+    },
     createMany(company, kind, rows, projectId = null) {
       return this.transaction(() => rows.map(row => raw.create(company,kind,row,projectId)));
     },

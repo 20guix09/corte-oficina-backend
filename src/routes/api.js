@@ -13,7 +13,7 @@ import {
   authenticate,
 } from "../auth.js";
 import { parsePromobDocument } from "../xml.js";
-import { ensureCatalog } from "../services/catalog.js";
+import { ensureCatalog, needsCatalogPreparation } from "../services/catalog.js";
 import {
   presentPlan,
   snapshotProject,
@@ -105,6 +105,21 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
     req.user = auth.user;
     req.sessionToken = auth.token;
     next();
+  });
+  // Um acesso autenticado, uma leitura de registros e RLS preservada no PostgreSQL.
+  app.get("/api/workspace", async (req,res) => {
+    const projectId = req.query.projeto === undefined ? undefined : v.text(req.query.projeto,"Projeto");
+    const groups = await store.listGroups(req.user.company_id,
+      projectId === undefined ? ["project","material","scrap","machine"] : ["project","piece","plan","material","scrap","machine"], projectId);
+    const data = {user:req.user,projects:groups.project,materials:groups.material,scraps:groups.scrap,machine:groups.machine[0]};
+    if (projectId !== undefined) {
+      ensure(groups.project[0],"Registro não encontrado.",404);
+      data.project = groups.project[0];
+      data.pieces = groups.piece;
+      data.plans = groups.plan.map(p => presentPlan(p,data.project,data.pieces,req.user.company));
+      data.prepareCatalog = needsCatalogPreparation(data.pieces,data.materials,data.machine,data.plans.some(p=>p.retalhosRegistrados));
+    }
+    res.json({dados:data});
   });
   app.get("/api/auth/me", (req, res) => res.json({ dados: req.user }));
   app.post("/api/auth/logout", async (req, res) => {
@@ -568,7 +583,6 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
     });
   }
   app.get("/api/projetos/:id/planos", async (req, res) => {
-    (await project(req));
     const current = (await project(req)),
       pieces = (await lines(req));
     res.json({
