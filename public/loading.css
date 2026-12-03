@@ -1,18 +1,18 @@
-.brand-loading { position:relative; isolation:isolate; min-height:100svh; display:grid; place-items:center; padding:28px; overflow:hidden; background:#151d18; color:#d9d4bc; font-family:Manrope,system-ui,sans-serif; }
-.loader-grid { position:absolute; inset:0; z-index:-1; opacity:.14; background-image:linear-gradient(#a79d6728 1px,transparent 1px),linear-gradient(90deg,#a79d6728 1px,transparent 1px); background-size:72px 72px; mask-image:radial-gradient(ellipse at center,#000,transparent 65%); }
-.loader-content { display:flex; flex-direction:column; align-items:center; text-align:center; max-width:100%; animation:loader-enter .55s ease-out both; }
-.loader-symbol { width:100px; height:94px; overflow:visible; margin-bottom:32px; }
-.loader-symbol path { stroke:#bcb184; stroke-width:1.6; fill:#bcb18400; stroke-linejoin:round; stroke-dasharray:1; stroke-dashoffset:1; animation:loader-draw 1.4s ease-in-out forwards; }
-.loader-wordmark { position:relative; width:min(250px,65vw); line-height:0; }
-.loader-wordmark img { width:100%; height:auto; opacity:.85; }
-.loader-shimmer { position:absolute; inset:0; mask:url('/assets/pontual-logo.png') center/contain no-repeat; background:linear-gradient(105deg,transparent 30%,#fff7d6b3 48%,transparent 65%) 150% 0/250% 100% no-repeat; animation:loader-shimmer 3.2s ease-in-out infinite; }
-.brand-loading p { font-size:13px; font-weight:400; color:#dedfcf; margin:35px 0 13px; line-height:1.7; min-height:23px; }
-.loader-caption { font-size:8px; letter-spacing:.16em; line-height:1.8; color:#7e8c7d; }
-.task-loading { position:fixed; top:22px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:12px; z-index:1000; max-width:calc(100vw - 32px); border:1px solid var(--line,#dfe4dc); border-radius:12px; padding:13px 20px; box-shadow:0 8px 28px #17241a18; background:var(--surface,#fff); color:var(--ink,#26312a); font:500 12px/1.5 Manrope,system-ui,sans-serif; }
+.brand-loading { min-height:100svh; display:grid; place-items:center; padding:28px; overflow:hidden; background:var(--bg,#f3f3ef); color:var(--ink,#292a25); font-family:system-ui,sans-serif; }
+.loader-content { width:min(360px,76vw); text-align:center; }
+.loader-brand { width:100%; height:auto; display:block; overflow:visible; }
+.loader-draw { stroke-dasharray:1; stroke-dashoffset:1; animation:brand-construct 1.3s cubic-bezier(.3,.6,.3,1) forwards; }
+.loader-name { opacity:0; transform:translateY(12px); animation:brand-arrive .6s ease-out .55s forwards; }
+.loader-beam { opacity:0; animation:brand-light 3s ease-in-out 1.3s infinite; }
+.brand-loading p { margin:32px 0 0; font-size:14px; color:var(--muted,#666b60); line-height:1.6; }
+.loader-line { height:2px; width:42px; margin:18px auto 0; background:var(--line,#e1e3da); border-radius:3px; overflow:hidden; }
+.loader-line::after { content:""; display:block; width:50%; height:100%; background:var(--gold,#a79d67); animation:brand-wait 1.4s ease-in-out infinite alternate; }
+.task-loading { position:fixed; top:18px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:12px; z-index:1000; max-width:calc(100vw - 32px); border:1px solid var(--line,#e1e3da); border-radius:10px; padding:12px 18px; box-shadow:0 6px 24px #17241a12; background:var(--surface,#fff); color:var(--ink,#292a25); font:500 14px/1.5 system-ui,sans-serif; }
 .task-loading[hidden] { display:none; }
-.task-spinner { flex:none; width:16px; height:16px; border:1.5px solid var(--line,#ddd); border-top-color:var(--gold,#a79d67); border-radius:50%; animation:loader-spin .85s linear infinite; }
-@keyframes loader-draw { 70% { fill:#bcb18400; } to { stroke-dashoffset:0; fill:#bcb18416; } }
-@keyframes loader-shimmer { 0%,15% { background-position:150% 0; } 70%,100% { background-position:-50% 0; } }
-@keyframes loader-enter { from { opacity:0; transform:translateY(9px); } to { opacity:1; transform:translateY(0); } }
+.task-spinner { flex:none; width:15px; height:15px; border:1.5px solid var(--line,#ddd); border-top-color:var(--gold,#a79d67); border-radius:50%; animation:loader-spin .85s linear infinite; }
+@keyframes brand-construct { to { stroke-dashoffset:0; } }
+@keyframes brand-arrive { to { opacity:1; transform:translateY(0); } }
+@keyframes brand-light { 0% { opacity:0; transform:translateX(0) skewX(-18deg); } 15% { opacity:.5; } 70%,100% { opacity:0; transform:translateX(2200px) skewX(-18deg); } }
+@keyframes brand-wait { to { transform:translateX(100%); } }
 @keyframes loader-spin { to { transform:rotate(360deg); } }
-@media(prefers-reduced-motion:reduce) { .loader-content,.loader-symbol path,.loader-shimmer,.task-spinner { animation:none; } .loader-symbol path { stroke-dashoffset:0; fill:#bcb18416; } .loader-shimmer { display:none; } }
+@media(prefers-reduced-motion:reduce) { .loader-draw,.loader-name,.loader-beam,.loader-line::after,.task-spinner { animation:none; } .loader-draw { stroke-dashoffset:0; } .loader-name { opacity:1; transform:none; } .loader-line,.loader-beam { display:none; } }

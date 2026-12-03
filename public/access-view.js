@@ -50,7 +50,7 @@ export async function mountAccess(root, api, boot) {
     const linking = !!google && ((signup && !google.existing) || (login && google.existing));
     root.innerHTML = `<main class="auth auth-pontual"><section class="auth-box" aria-labelledby="access-title">
       <div class="access-top"><a class="access-brand" href="/" aria-label="Pontual Móveis, início"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></a>${themeControl()}</div>
-      <div class="access-form-wrap"><div class="workspace-label">${icon("maquina")}<span>ESPAÇO DA EQUIPE</span></div><form id="auth-form" novalidate>
+      <div class="access-form-wrap"><form id="auth-form" novalidate>
       <header><h2 id="access-title">${title}</h2><p class="muted">${linking ? (login ? "Confirme sua senha uma vez para vincular sua conta Google." : "Confirme os dados da oficina e defina uma senha alternativa.") : sub}</p></header>
       ${notice ? `<p class="access-notice" role="status">${esc(notice)}</p>` : ""}
       ${signup ? input("empresa","Nome da empresa","text","organization","required maxlength=120") + input("nome","Seu nome","text","name","required maxlength=120") + input("telefone","WhatsApp ou telefone (opcional)","tel","tel-national",'inputmode="tel" placeholder="(11) 99999-9999"') : ""}
@@ -63,16 +63,11 @@ export async function mountAccess(root, api, boot) {
       ${forgot ? `<p class="access-notice">${options.mail ? "Você também pode" : "Para recuperar sua conta, você pode"} pedir um link ao administrador da oficina. Ele pode gerá-lo na tela Equipe.${options.mail ? "" : " Se você administra a oficina, fale com quem mantém a instalação para habilitar a recuperação por e-mail."}</p>` : ""}
       <div class="access-connection" role="status" ${!connecting && !connectionError ? 'hidden' : ''}>${connecting ? '<span class="connection-dot"></span><span>Conectando ao servidor… Aguarde alguns instantes.</span>' : '<span>Não foi possível conectar. Tente novamente em alguns instantes.</span><button type="button" class="link" id="retry-connection">Tentar novamente</button>'}</div>
       <div class="error" role="alert" id="auth-error" hidden></div>
-      ${!forgot || options.mail ? `<button type="submit" class="primary wide" ${connecting || connectionError ? "disabled" : ""}><span>${action}</span>${icon("arrow")}</button>` : ""}
+      ${!forgot || options.mail ? `<button type="submit" class="primary wide" ${connecting || connectionError ? "disabled" : ""}><span>${action}</span></button>` : ""}
       ${options.google && (login || signup) && !linking ? '<a href="/api/auth/google/start" class="google-entry">Continuar com Google</a>' : ""}
       ${login ? `<div class="access-footer">${registrationEnabled ? '<p>É dono ou gestor? <button type="button" class="link" id="toggle-auth" data-mode="register">Criar uma nova empresa</button></p>' : ''}<p>${options.installation ? 'Acesso exclusivo à ' + esc(options.installation.name) + '. ' : ''}Peça seu acesso ao administrador.</p></div>` : '<button type="button" class="link back-link" data-mode="login">← Voltar para entrar</button>'}
-      </form></div><footer class="access-legal"><span>Pontual Móveis · Planejamento de corte</span><a href="/informacoes.html#privacidade" target="_blank" rel="noopener">Privacidade e termos ${icon("shield")}</a></footer></section>
-      <aside class="auth-showcase" aria-label="Planejamento de corte Pontual"><img class="showcase-photo" src="/assets/pontual-workspace.jpg" alt="Ambiente com armários de madeira e acabamento em tons naturais" width="1400" height="933" fetchpriority="high">
-      <div class="showcase-top"><span class="product-status">Planejamento de corte</span><span class="showcase-edition">PONTUAL / OFICINA</span></div>
-      <div class="showcase-content"><span class="showcase-eyebrow">DO PROJETO À PRODUÇÃO</span><h1>O cuidado começa<br>no planejamento.</h1><p>Menos desperdício.<br>Mais espaço para o que você cria.</p>
-      <div class="showcase-workflow"><span><b>01</b> Importe</span><i aria-hidden="true">→</i><span><b>02</b> Planeje</span><i aria-hidden="true">→</i><span><b>03</b> Produza</span></div>
-      <a class="demo-link" href="/exemplo-editor.html?projeto=promob"><span>Conheça o editor<small>Explore um projeto de demonstração</small></span><span class="demo-arrow" aria-hidden="true">${icon("arrow")}</span></a></div>
-      <a class="showcase-credit" href="https://unsplash.com/pt-br/fotografias/armarios-de-cozinha-de-madeira-vintage-com-backsplash-de-azulejos--arHnjrOy_0" target="_blank" rel="noopener">Imagem ilustrativa · Clay Banks / Unsplash</a></aside></main>`;
+      </form></div><footer class="access-legal"><span class="product-status">Planejamento de corte</span><a class="demo-link" href="/exemplo-editor.html?projeto=promob">Explorar projeto de demonstração</a><a href="/informacoes.html#privacidade" target="_blank" rel="noopener">Privacidade e termos ${icon("shield")}</a></footer></section>
+      </main>`;
     const form = root.querySelector("form");
     const field = name => form.elements.namedItem(name);
     if (previous) {

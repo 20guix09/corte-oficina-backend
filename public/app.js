@@ -1,3 +1,4 @@
+import {readWorkspace} from "./workspace-client.js";
 import {showLoading,taskLoading} from "./loading.js";
 import {createUnitIndex,createReportMemo} from "./performance.js";
 import {mountTable} from "./table.js";
@@ -153,7 +154,7 @@ function shell(content, title, subtitle = "") {
   ];
   const role = {admin:"Administrador",planejador:"Planejador",operador:"Operador"}[state.user.role] || state.user.role;
   const initials = state.user.name?.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase() || "P";
-  app.innerHTML = `<div class="shell"><aside class="sidebar ${state.navOpen?'nav-open':''}" id="main-sidebar"><div class="sidebar-head"><a class="logo" href="/" aria-label="Pontual Móveis"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></a><button type="button" id="toggle-menu" class="mobile-menu" aria-label="Abrir ou fechar menu" aria-controls="workspace-nav" aria-expanded="${state.navOpen}">${icon('menu')}</button></div><div class="workspace-chip"><span class="workspace-monogram">P</span><span><strong>${esc(state.user.company)}</strong><small>Planejamento de corte</small></span></div><nav id="workspace-nav" aria-label="Navegação principal"><span class="nav-label">PRODUÇÃO</span>${links.map(([id,label],index)=>`${index===4?'<span class="nav-label nav-settings">GESTÃO</span>':''}<button data-nav="${id}" aria-current="${state.view===id?'page':'false'}" class="${state.view===id?'active':''}">${icon(id)}<span>${label}</span>${state.view===id?'<span class="nav-active-dot" aria-hidden="true"></span>':''}</button>`).join('')}</nav><div class="bottom"><div class="sidebar-profile"><span class="avatar">${esc(initials)}</span><span><strong>${esc(state.user.name)}</strong><small>${esc(role)}</small></span><button id="logout" title="Sair da conta" aria-label="Sair da conta">${icon('logout')}</button></div></div></aside><main class="main"><div class="workspace-bar no-print"><div class="breadcrumbs">${icon('grid')}<span>Pontual</span>${icon('chevron')}<span>${esc(title)}</span></div><div class="topbar-actions"><span class="workspace-unit">Medidas em mm</span>${themeControl()}<span class="avatar avatar-small" title="${esc(state.user.name)}">${esc(initials)}</span></div></div><div class="workspace-content"><header class="topbar"><div><div class="eyebrow">ESPAÇO DA OFICINA</div><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:''}</div></header>${content}</div></main></div>`;
+  app.innerHTML = `<div class="shell"><aside class="sidebar ${state.navOpen?'nav-open':''}" id="main-sidebar"><div class="sidebar-head"><a class="logo" href="/" aria-label="Pontual Móveis"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></a><button type="button" id="toggle-menu" class="mobile-menu" aria-label="Abrir ou fechar menu" aria-controls="workspace-nav" aria-expanded="${state.navOpen}">${icon('menu')}</button></div><p class="workspace-caption">Planejamento de corte</p><nav id="workspace-nav" aria-label="Navegação principal"><span class="nav-label">PRODUÇÃO</span>${links.map(([id,label],index)=>`${index===4?'<span class="nav-label nav-settings">GESTÃO</span>':''}<button data-nav="${id}" aria-current="${state.view===id?'page':'false'}" class="${state.view===id?'active':''}">${icon(id)}<span>${label}</span>${state.view===id?'<span class="nav-active-dot" aria-hidden="true"></span>':''}</button>`).join('')}</nav><div class="bottom"><div class="sidebar-profile"><span class="avatar">${esc(initials)}</span><span><strong>${esc(state.user.name)}</strong><small>${esc(role)}</small></span><button id="logout" title="Sair da conta" aria-label="Sair da conta">${icon('logout')}</button></div></div></aside><main class="main"><div class="workspace-bar no-print"><div class="breadcrumbs">${icon('grid')}<span>Pontual</span>${icon('chevron')}<span>${esc(title)}</span></div><div class="topbar-actions"><span class="workspace-unit">Medidas em mm</span>${themeControl()}<span class="avatar avatar-small" title="${esc(state.user.name)}">${esc(initials)}</span></div></div><div class="workspace-content"><header class="topbar"><div><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:''}</div></header>${content}</div></main></div>`;
   click("toggle-menu",()=>{state.navOpen=!state.navOpen;document.getElementById("main-sidebar").classList.toggle("nav-open",state.navOpen);document.getElementById("toggle-menu").setAttribute("aria-expanded",String(state.navOpen));});
   document
     .querySelectorAll("[data-nav]")
@@ -170,21 +171,24 @@ function shell(content, title, subtitle = "") {
     renderAuth();
   });
 }
+function applyWorkspace(data) {
+  state.user = data.user;
+  state.materials = data.materials;
+  state.scraps = data.scraps;
+  state.machine = data.machine;
+}
 async function boot() {
-  const stage = showLoading(app,"Verificando seu acesso…");
-  state.user = (await api("/api/auth/me")).dados;
-  stage("Carregando catálogo de chapas e sobras…");
-  await refreshStock();
-  stage("Carregando seus projetos…");
+  showLoading(app,"Carregando sua oficina…");
+  const {dados} = await readWorkspace(api);
+  applyWorkspace(dados);
+  state.projects = dados.projects;
+  state.view = "projetos";
   state.dirty = false;
-  await navigate("projetos");
+  renderProjects();
 }
 async function refreshStock() {
-  [state.materials, state.scraps, state.machine] = await Promise.all(
-    ["/api/materiais", "/api/retalhos", "/api/maquina"].map((url) =>
-      api(url).then((r) => r.dados),
-    ),
-  );
+  const {dados} = await readWorkspace(api);
+  applyWorkspace(dados);
 }
 async function navigate(view) {
   const finish=taskLoading("Carregando tela da oficina…");
@@ -215,14 +219,14 @@ async function navigate(view) {
 
 function renderProjects() {
   shell(
-    `<section class="production-intro"><div><span class="section-kicker">DO ARQUIVO AO PLANO DE CORTE</span><h2>Vamos planejar o próximo projeto?</h2><p>Importe as peças e encontre a melhor distribuição para suas chapas.</p></div>${editable()?`<div class="intro-actions"><button class="primary" id="new-import">${icon('upload')}<span>Importar XML</span></button><button id="new-project">${icon('plus')}<span>Novo projeto</span></button></div>`:''}</section><div class="stats dashboard-stats"><div class="stat"><span class="stat-mark">${icon('projetos')}</span><span class="muted">Projetos na oficina</span><strong>${state.projects.length}</strong><small>Pedidos e revisões de corte</small></div><div class="stat"><span class="stat-mark">${icon('materiais')}</span><span class="muted">Tipos de chapa</span><strong>${state.materials.length}</strong><small>Materiais e espessuras</small></div><div class="stat"><span class="stat-mark">${icon('retalhos')}</span><span class="muted">Sobras disponíveis</span><strong>${state.scraps.filter(s=>s.status==='disponivel').length}</strong><small>Material para reaproveitar</small></div></div><section class="card projects-panel"><div class="row between"><div><h2>Projetos da oficina <span class="count-badge">${state.projects.length}</span></h2><p class="muted">Peças, planos e histórico em um só lugar.</p></div><label class="search-field">${icon('search')}<input id="search-project" aria-label="Buscar projeto" placeholder="Buscar nome, cliente ou pedido"></label></div><div class="table-wrap"><table><thead><tr><th>Projeto</th><th>Cliente / pedido</th><th>Última atualização</th><th></th></tr></thead><tbody id="project-rows"></tbody></table></div></section><div class="integration-note">${icon('shield')}<p><strong>Preparação e revisão do plano</strong><br>A exportação para a Titanium aguarda integração e validação na máquina.</p></div>`,
+    `<section class="production-intro"><div><h2>Olá, ${esc(state.user.name?.trim().split(/\s+/)[0] || "equipe")}.</h2><p>Escolha um projeto ou importe as peças para começar.</p></div>${editable()?`<div class="intro-actions"><button class="primary" id="new-import">${icon('upload')}<span>Importar XML</span></button><button id="new-project">${icon('plus')}<span>Novo projeto</span></button></div>`:''}</section><div class="stats dashboard-stats"><div class="stat"><span class="stat-mark">${icon('projetos')}</span><span class="muted">Projetos na oficina</span><strong>${state.projects.length}</strong><small>Pedidos e revisões de corte</small></div><div class="stat"><span class="stat-mark">${icon('materiais')}</span><span class="muted">Tipos de chapa</span><strong>${state.materials.length}</strong><small>Materiais e espessuras</small></div><div class="stat"><span class="stat-mark">${icon('retalhos')}</span><span class="muted">Sobras disponíveis</span><strong>${state.scraps.filter(s=>s.status==='disponivel').length}</strong><small>Material para reaproveitar</small></div></div><section class="card projects-panel"><div class="row between"><div><h2>Projetos da oficina <span class="count-badge">${state.projects.length}</span></h2><p class="muted">Peças, planos e histórico em um só lugar.</p></div><label class="search-field">${icon('search')}<input id="search-project" aria-label="Buscar projeto" placeholder="Buscar nome, cliente ou pedido"></label></div><div class="table-wrap"><table><thead><tr><th>Projeto</th><th>Cliente / pedido</th><th>Última atualização</th><th></th></tr></thead><tbody id="project-rows"></tbody></table></div></section><div class="integration-note">${icon('shield')}<p><strong>Preparação e revisão do plano</strong><br>A exportação para a Titanium aguarda integração e validação na máquina.</p></div>`,
     "Projetos",
     "Importe as peças, planeje as chapas e acompanhe as versões.",
   );
   mountTable($("#project-rows"),state.projects,{
     columns:4,search:$("#search-project"),text:p=>`${p.nome} ${p.cliente} ${p.pedido}`,
     empty:'Nenhum projeto encontrado. Importe um XML ou crie seu primeiro projeto.',
-    row:p=>`<tr><td><div class="project-cell"><span class="project-file">${icon('file')}</span><span><strong>${esc(p.nome)}</strong><small>${p.pedido?'Pedido '+esc(p.pedido):'Projeto de corte'}</small></span></div></td><td>${esc(p.cliente || '—')}<br><small>${esc(p.pedido)}</small></td><td><span class="date-cell">${new Date(p.atualizadoEm).toLocaleDateString('pt-BR')}</span></td><td><button class="open-project" data-open="${esc(p.id)}">Abrir projeto ${icon('arrow')}</button></td></tr>`,
+    row:p=>`<tr><td><div class="project-cell"><span class="project-file">${icon('file')}</span><span><strong>${esc(p.nome)}</strong><small>${p.pedido?'Pedido '+esc(p.pedido):'Projeto de corte'}</small></span></div></td><td>${esc(p.cliente || '—')}<br><small>${esc(p.pedido)}</small></td><td><span class="date-cell">${new Date(p.atualizadoEm).toLocaleDateString('pt-BR')}</span></td><td><button class="open-project" data-open="${esc(p.id)}">Abrir projeto</button></td></tr>`,
     onRender:()=>document.querySelectorAll('[data-open]').forEach(button=>button.onclick=()=>openProject(button.dataset.open).catch(error=>toast(error.message)))
   });
   click("new-project",()=>projectDialog());
@@ -249,54 +253,20 @@ function projectDialog(existing, importAfter = false) {
     },
   );
 }
-async function loadProject() {
-  const base = path(),
-    [projectResponse, pieceResponse] = await Promise.all([
-      api(base),
-      api(base + "/pecas"),
-    ]);
-  if (!projectResponse.dados?.id || !Array.isArray(pieceResponse.dados))
-    throw new Error(
-      "Resposta do projeto incompatível. Atualize o servidor e a página juntos.",
-    );
-  if (state.reference?.projectVersion !== projectResponse.dados.versao) state.reference = null;
-  state.project = projectResponse.dados;
-  state.pieces = pieceResponse.dados;
+async function loadProject(prepared = false) {
+  const {dados} = await readWorkspace(api,state.project.id);
+  if (!dados.project?.id || !Array.isArray(dados.pieces))
+    throw new Error("Resposta do projeto incompatível. Atualize o servidor e a página juntos.");
+  if (state.reference?.projectVersion !== dados.project.versao) state.reference = null;
+  applyWorkspace(dados);
+  state.project = dados.project;
+  state.pieces = dados.pieces;
   state.historyError = "";
-  state.plans = [];
-  try {
-    const history = await api(base + "/planos");
-    if (!Array.isArray(history.dados))
-      throw new Error("Histórico com formato antigo.");
-    state.plans = history.dados
-      .filter((p) => p && typeof p === "object")
-      .map((p) => {
-        const report = buildReport(
-          p,
-          p.projetoSnapshot || state.project,
-          state.pieces,
-          state.user.company,
-        );
-        return report
-          ? {
-              ...p,
-              boards: report.boards,
-              metrics: report.metrics,
-              relatorioDisponivel: true,
-            }
-          : { ...p, relatorioDisponivel: false };
-      });
-  } catch (error) {
-    if (!state.user) throw error;
-    state.historyError =
-      "Não foi possível carregar o histórico. As peças continuam disponíveis. " +
-      error.message;
+  state.plans = dados.plans;
+  if (!prepared && editable() && dados.prepareCatalog) {
+    await api(path() + "/preparar-chapas", "POST", {});
+    return loadProject(true);
   }
-  if (editable() && state.pieces.length) {
-    const prepared = await api(base + "/preparar-chapas", "POST", {});
-    if (prepared.pecasAtualizadas) return loadProject();
-  }
-  await refreshStock();
 }
 async function openProject(id) {
   const finish=taskLoading("Carregando peças e histórico do projeto…");
@@ -332,7 +302,7 @@ function renderProject() {
   const can = editable() && !produced;
   const quantity = state.pieces.reduce((n, p) => n + p.quantidade, 0);
   shell(
-    `<div class="row between"><button id="back-projects">← Projetos</button><div class="row">${can ? '<button id="edit-project">Editar dados</button><button class="danger" id="delete-project">Excluir</button>' : ""}</div></div>${produced ? '<div class="notice">Produção confirmada. Este projeto está disponível para consulta; crie outro para uma nova execução.</div>' : ""}<div class="stats" style="margin-top:16px"><div class="stat"><span>Unidades</span><strong>${quantity}</strong></div><div class="stat"><span>Materiais e espessuras</span><strong>${new Set(state.pieces.map(key)).size}</strong></div><div class="stat"><span>Planos salvos</span><strong>${state.plans.length}</strong></div><div class="stat"><span>Revisão das peças</span><strong>${state.project.versao}</strong></div></div><section class="card"><div class="row between"><h2>Peças do projeto</h2>${can ? '<div class="row"><button class="primary" id="import-xml">' + icon("upload") + ' Importar XML</button><button id="add-piece">+ Peça</button><button id="setup-materials">Ver chapas do XML</button></div>' : ""}</div><p class="muted">Medidas originais em mm, já no tamanho de corte. A posição exigida define a orientação inicial. Giro adicional só com permissão explícita.</p><div class="piece-tools"><label class="search-field">${icon("search")}<input id="search-pieces" aria-label="Buscar peças" placeholder="Buscar peça, material ou acabamento"></label></div><div class="table-wrap"><table><thead><tr><th>Peça</th><th>Medidas</th><th>Qtde</th><th>Material</th><th>Giro</th><th></th></tr></thead><tbody id="piece-rows"></tbody></table></div><div class="actions">${can ? `<button id="optimize" class="primary" ${quantity ? "" : "disabled"}>Otimizar automaticamente</button><button id="manual" ${quantity ? "" : "disabled"}>Montar manualmente</button>` : ""}</div></section><section class="card titanium-panel"><div class="row between"><h2>Conferência da Titanium</h2>${editable() ? '<button id="analyze-titanium">Conferir arquivo .lote</button>' : ""}</div><p class="muted">Compare um lote de referência com as peças deste projeto. A análise não altera materiais nem envia comandos à máquina.</p>${titaniumView(state.reference)}</section>${state.historyError ? `<div class="notice">${esc(state.historyError)}</div>` : ""}<section class="card"><h2>Histórico de planos</h2><p class="muted">Os números abaixo comparam as alternativas deste projeto. Custo de chapa é uma estimativa de compra, sem mão de obra.</p><div class="table-wrap"><table><thead><tr><th>Versão</th><th>Chapas novas</th><th>Sobras usadas</th><th>Aproveitamento</th><th>Maior sobra útil</th><th>Custo de chapas</th><th></th></tr></thead><tbody>${historyRows()}</tbody></table></div></section>`,
+    `<div class="row between"><button id="back-projects">Projetos</button><div class="row">${can ? '<button id="edit-project">Editar dados</button><button class="danger" id="delete-project">Excluir</button>' : ""}</div></div>${produced ? '<div class="notice">Produção confirmada. Este projeto está disponível para consulta; crie outro para uma nova execução.</div>' : ""}<div class="stats" style="margin-top:16px"><div class="stat"><span>Unidades</span><strong>${quantity}</strong></div><div class="stat"><span>Materiais e espessuras</span><strong>${new Set(state.pieces.map(key)).size}</strong></div><div class="stat"><span>Planos salvos</span><strong>${state.plans.length}</strong></div><div class="stat"><span>Revisão das peças</span><strong>${state.project.versao}</strong></div></div><section class="card"><div class="row between"><h2>Peças do projeto</h2>${can ? '<div class="row"><button class="primary" id="import-xml">' + icon("upload") + ' Importar XML</button><button id="add-piece">+ Peça</button><button id="setup-materials">Ver chapas do XML</button></div>' : ""}</div><p class="muted">Medidas originais em mm, já no tamanho de corte. A posição exigida define a orientação inicial. Giro adicional só com permissão explícita.</p><div class="piece-tools"><label class="search-field">${icon("search")}<input id="search-pieces" aria-label="Buscar peças" placeholder="Buscar peça, material ou acabamento"></label></div><div class="table-wrap"><table><thead><tr><th>Peça</th><th>Medidas</th><th>Qtde</th><th>Material</th><th>Giro</th><th></th></tr></thead><tbody id="piece-rows"></tbody></table></div><div class="actions">${can ? `<button id="optimize" class="primary" ${quantity ? "" : "disabled"}>Otimizar automaticamente</button><button id="manual" ${quantity ? "" : "disabled"}>Montar manualmente</button>` : ""}</div></section><section class="card titanium-panel"><div class="row between"><h2>Conferência da Titanium</h2>${editable() ? '<button id="analyze-titanium">Conferir arquivo .lote</button>' : ""}</div><p class="muted">Compare um lote de referência com as peças deste projeto. A análise não altera materiais nem envia comandos à máquina.</p>${titaniumView(state.reference)}</section>${state.historyError ? `<div class="notice">${esc(state.historyError)}</div>` : ""}<section class="card"><h2>Histórico de planos</h2><p class="muted">Os números abaixo comparam as alternativas deste projeto. Custo de chapa é uma estimativa de compra, sem mão de obra.</p><div class="table-wrap"><table><thead><tr><th>Versão</th><th>Chapas novas</th><th>Sobras usadas</th><th>Aproveitamento</th><th>Maior sobra útil</th><th>Custo de chapas</th><th></th></tr></thead><tbody>${historyRows()}</tbody></table></div></section>`,
     state.project.nome,
     `${state.project.cliente} ${state.project.pedido ? `· Pedido ${state.project.pedido}` : ""}`,
   );

@@ -72,7 +72,11 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
     let result;
-    if (url === "/api/auth/me")
+    if (url === "/api/workspace" || url === "/api/workspace?projeto=pr") result = {dados:{
+      user:{name:"Teste",role:"admin",company:"Oficina teste"},projects:[project],materials:[material],scraps:[],machine,
+      ...(url.includes("?") ? {project,pieces:[piece],plans,prepareCatalog:false} : {}),
+    }};
+    else if (url === "/api/auth/me")
       result = {
         dados: { name: "Teste", role: "admin", company: "Oficina teste" },
       };
