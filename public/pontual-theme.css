@@ -227,3 +227,7 @@ button.primary:hover { background:var(--primary); color:var(--on-primary); filte
 
 td small { font-size:12px; }
 .mobile-menu { background:var(--surface); border-color:var(--line); color:var(--ink); }
+
+.refresh-view { width:34px; min-height:34px; padding:7px; background:transparent; color:var(--muted); border-color:transparent; }
+.refresh-view:hover { color:var(--ink); border-color:var(--line); }
+.refresh-view .ui-icon { width:17px; height:17px; }

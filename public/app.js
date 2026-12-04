@@ -1,5 +1,6 @@
+import {createDataCache} from "./data-cache.js";
 import {readWorkspace} from "./workspace-client.js";
-import {showLoading,taskLoading} from "./loading.js";
+import {showLoading,taskLoading,brandCompletion} from "./loading.js";
 import {createUnitIndex,createReportMemo} from "./performance.js";
 import {mountTable} from "./table.js";
 import { requestJson, readJson } from "./api-client.js";
@@ -36,7 +37,13 @@ const state = {
   viewportCleanup: null,
   draftRevision: 0,
   navOpen: false,
+  menuScreen: true,
 };
+let navigationId = 0, sessionEpoch = 0, menuEdited = false, brandShown = false;
+const workspaceCache = createDataCache(() => readWorkspace(api));
+const teamCache = createDataCache(async () => (await api("/api/equipe")).dados);
+app.addEventListener("input", () => { menuEdited = true; });
+app.addEventListener("change", () => { menuEdited = true; });
 const esc = (v) =>
   String(v ?? "").replace(
     /[&<>"']/g,
@@ -81,7 +88,11 @@ function toast(message) {
 async function api(url, method = "GET", body) {
   const message = method === "POST" && (/\/otimizar$/.test(url) ? "Calculando alternativas de corte…" : /\/importar$/.test(url) ? "Importando e validando as peças…" : /\/planos(?:\/[^/]+)?$/.test(url) ? "Validando posições e sequência de cortes…" : "");
   const finish = message ? taskLoading(message) : () => {};
-  try { return await requestJson(url, method, body); }
+  try {
+    const result = await requestJson(url, method, body);
+    if (method !== "GET") { workspaceCache.clear(); teamCache.clear(); }
+    return result;
+  }
   catch (error) {
     if (error.status === 401 && state.user) { state.user = null; renderAuth(); }
     throw error;
@@ -137,6 +148,8 @@ function allowLeave() {
   );
 }
 function renderAuth() {
+  navigationId++; sessionEpoch++;
+  workspaceCache.clear(); teamCache.clear();
   state.viewportCleanup?.();
   state.viewportCleanup = null;
   return mountAccess(app, api, boot);
@@ -154,7 +167,11 @@ function shell(content, title, subtitle = "") {
   ];
   const role = {admin:"Administrador",planejador:"Planejador",operador:"Operador"}[state.user.role] || state.user.role;
   const initials = state.user.name?.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase() || "P";
-  app.innerHTML = `<div class="shell"><aside class="sidebar ${state.navOpen?'nav-open':''}" id="main-sidebar"><div class="sidebar-head"><a class="logo" href="/" aria-label="Pontual Móveis"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></a><button type="button" id="toggle-menu" class="mobile-menu" aria-label="Abrir ou fechar menu" aria-controls="workspace-nav" aria-expanded="${state.navOpen}">${icon('menu')}</button></div><p class="workspace-caption">Planejamento de corte</p><nav id="workspace-nav" aria-label="Navegação principal"><span class="nav-label">PRODUÇÃO</span>${links.map(([id,label],index)=>`${index===4?'<span class="nav-label nav-settings">GESTÃO</span>':''}<button data-nav="${id}" aria-current="${state.view===id?'page':'false'}" class="${state.view===id?'active':''}">${icon(id)}<span>${label}</span>${state.view===id?'<span class="nav-active-dot" aria-hidden="true"></span>':''}</button>`).join('')}</nav><div class="bottom"><div class="sidebar-profile"><span class="avatar">${esc(initials)}</span><span><strong>${esc(state.user.name)}</strong><small>${esc(role)}</small></span><button id="logout" title="Sair da conta" aria-label="Sair da conta">${icon('logout')}</button></div></div></aside><main class="main"><div class="workspace-bar no-print"><div class="breadcrumbs">${icon('grid')}<span>Pontual</span>${icon('chevron')}<span>${esc(title)}</span></div><div class="topbar-actions"><span class="workspace-unit">Medidas em mm</span>${themeControl()}<span class="avatar avatar-small" title="${esc(state.user.name)}">${esc(initials)}</span></div></div><div class="workspace-content"><header class="topbar"><div><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:''}</div></header>${content}</div></main></div>`;
+  app.innerHTML = `<div class="shell"><aside class="sidebar ${state.navOpen?'nav-open':''}" id="main-sidebar"><div class="sidebar-head"><a class="logo" href="/" aria-label="Pontual Móveis"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></a><button type="button" id="toggle-menu" class="mobile-menu" aria-label="Abrir ou fechar menu" aria-controls="workspace-nav" aria-expanded="${state.navOpen}">${icon('menu')}</button></div><p class="workspace-caption">Planejamento de corte</p><nav id="workspace-nav" aria-label="Navegação principal"><span class="nav-label">PRODUÇÃO</span>${links.map(([id,label],index)=>`${index===4?'<span class="nav-label nav-settings">GESTÃO</span>':''}<button data-nav="${id}" aria-current="${state.view===id?'page':'false'}" class="${state.view===id?'active':''}">${icon(id)}<span>${label}</span>${state.view===id?'<span class="nav-active-dot" aria-hidden="true"></span>':''}</button>`).join('')}</nav><div class="bottom"><div class="sidebar-profile"><span class="avatar">${esc(initials)}</span><span><strong>${esc(state.user.name)}</strong><small>${esc(role)}</small></span><button id="logout" title="Sair da conta" aria-label="Sair da conta">${icon('logout')}</button></div></div></aside><main class="main"><div class="workspace-bar no-print"><div class="breadcrumbs">${icon('grid')}<span>Pontual</span>${icon('chevron')}<span>${esc(title)}</span></div><div class="topbar-actions"><span class="workspace-unit">Medidas em mm</span>${state.menuScreen && !state.draft ? `<button type="button" id="refresh-view" class="refresh-view" aria-label="Atualizar dados desta tela" title="Atualizar dados">${icon("refresh")}</button>` : ""}${themeControl()}<span class="avatar avatar-small" title="${esc(state.user.name)}">${esc(initials)}</span></div></div><div class="workspace-content"><header class="topbar"><div><h1>${esc(title)}</h1>${subtitle?`<p class="muted">${esc(subtitle)}</p>`:''}</div></header>${content}</div></main></div>`;
+  click("refresh-view", () => {
+    if (menuEdited && !confirm("Há campos preenchidos nesta tela. Descartar e atualizar?")) return;
+    return navigate(state.view, {force:true});
+  });
   click("toggle-menu",()=>{state.navOpen=!state.navOpen;document.getElementById("main-sidebar").classList.toggle("nav-open",state.navOpen);document.getElementById("toggle-menu").setAttribute("aria-expanded",String(state.navOpen));});
   document
     .querySelectorAll("[data-nav]")
@@ -177,43 +194,79 @@ function applyWorkspace(data) {
   state.scraps = data.scraps;
   state.machine = data.machine;
 }
+function applyMenuSnapshot(data) {
+  applyWorkspace(data);
+  state.projects = data.projects;
+}
 async function boot() {
-  showLoading(app,"Carregando sua oficina…");
-  const {dados} = await readWorkspace(api);
-  applyWorkspace(dados);
-  state.projects = dados.projects;
-  state.view = "projetos";
-  state.dirty = false;
-  renderProjects();
+  const epoch = ++sessionEpoch;
+  workspaceCache.clear(); teamCache.clear();
+  const first = !brandShown;
+  brandShown = true;
+  if (first) showLoading(app,"Carregando sua oficina…");
+  const finish = first ? () => {} : taskLoading("Carregando sua oficina…");
+  const completeBrand = brandCompletion({duration:first ? 3000 : 0,
+    reducedMotion:window.matchMedia?.("(prefers-reduced-motion: reduce)").matches});
+  try {
+    let result;
+    try { result = await workspaceCache.read(); } finally { await completeBrand(); }
+    if (epoch !== sessionEpoch) return;
+    applyMenuSnapshot(result.dados);
+    state.view = "projetos";
+    state.menuScreen = true;
+    state.project = null;
+    state.draft = null;
+    state.dirty = false;
+    menuEdited = false;
+    renderProjects();
+  } finally { finish(); }
 }
 async function refreshStock() {
-  const {dados} = await readWorkspace(api);
-  applyWorkspace(dados);
+  const epoch = sessionEpoch;
+  const {dados} = await workspaceCache.read({force:true});
+  if (epoch === sessionEpoch) applyMenuSnapshot(dados);
 }
-async function navigate(view) {
-  const finish=taskLoading("Carregando tela da oficina…");
-  try {
+async function navigate(view, {force = false} = {}) {
   if (!allowLeave()) return;
+  const ticket = ++navigationId, epoch = sessionEpoch;
   state.view = view;
+  state.menuScreen = true;
   state.navOpen = false;
   state.dirty = false;
   state.draft = null;
-  if (view === "projetos") {
-    state.projects = (await api("/api/projetos")).dados;
-    renderProjects();
+  menuEdited = false;
+  const current = () => ticket === navigationId && epoch === sessionEpoch && state.user && state.view === view;
+  if (view === "conta") { renderAccount(); resetPageScroll(); return; }
+  const cache = view === "equipe" ? teamCache : workspaceCache;
+  function draw(data) {
+    if (view === "equipe") drawTeam(data);
+    else {
+      applyMenuSnapshot(data.dados);
+      if (view === "projetos") renderProjects();
+      else if (view === "maquina") renderMachine();
+      else renderStock(view);
+    }
   }
-  if (view === "materiais" || view === "retalhos") {
-    await refreshStock();
-    renderStock(view);
+  const cached = cache.peek();
+  if (!force && cached !== undefined) {
+    draw(cached);
+    resetPageScroll();
+    if (cache.fresh()) return;
+    // Não bloqueia a tela nem substitui pesquisas, formulários ou janelas em uso.
+    void cache.read().then(data => {
+      if (!current() || cache.peek() !== data || menuEdited || modal.open) return;
+      const top = document.scrollingElement?.scrollTop || 0;
+      draw(data);
+      if (document.scrollingElement) document.scrollingElement.scrollTop = top;
+    }).catch(error => { if (current()) toast("Não foi possível atualizar os dados. " + error.message); });
+    return;
   }
-  if (view === "maquina") {
-    await refreshStock();
-    renderMachine();
-  }
-  if (view === "equipe") await renderTeam();
-  if (view === "conta") renderAccount();
-  resetPageScroll();
-
+  const finish = taskLoading("Atualizando dados da oficina…", {delay:250});
+  try {
+    const data = await cache.read({force});
+    if (!current() || cache.peek() !== data) return;
+    draw(data);
+    resetPageScroll();
   } finally { finish(); }
 }
 
@@ -272,6 +325,8 @@ async function openProject(id) {
   const finish=taskLoading("Carregando peças e histórico do projeto…");
   try {
   if (!allowLeave()) return;
+  const ticket = ++navigationId, epoch = sessionEpoch;
+  state.menuScreen = false;
   state.project = { id };
   state.reference = null;
   state.pieces = [];
@@ -280,6 +335,7 @@ async function openProject(id) {
   state.dirty = false;
   state.draft = null;
   await loadProject();
+  if (ticket !== navigationId || epoch !== sessionEpoch || !state.user) return;
   renderProject();
   resetPageScroll();
 
@@ -559,7 +615,11 @@ function renderMachine() {
   };
 }
 async function renderTeam() {
-  const users = (await api("/api/equipe")).dados;
+  const ticket = navigationId, epoch = sessionEpoch;
+  const users = await teamCache.read({force:true});
+  if (ticket === navigationId && epoch === sessionEpoch && state.user && state.view === "equipe") drawTeam(users);
+}
+function drawTeam(users) {
   shell(
     `<section class="card"><div class="row between"><h2>Pessoas da empresa</h2><button class="primary" id="add-user">+ Cadastrar pessoa</button></div><div class="table-wrap"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Acesso</th></tr></thead><tbody>${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${u.role === "admin" ? "Administrador" : `<button data-recover="${esc(u.id)}">Gerar link de recuperação</button>`}</td></tr>`).join("")}</tbody></table></div><p class="muted">Planejador pode editar e aprovar. Operador consulta planos, imprime e baixa o JSON aprovado. O administrador também gerencia pessoas e regras de corte.</p></section>`,
     "Equipe",
@@ -644,6 +704,8 @@ function optimizeDialog(planoBaseId = null) {
   );
 }
 async function startManual() {
+  navigationId++;
+  state.menuScreen = false;
   await api(path() + "/preparar-chapas", "POST", {});
   await refreshStock();
   const groups = [...new Map(state.pieces.map((p) => [key(p), p])).values()];
@@ -674,6 +736,8 @@ async function startManual() {
 }
 function openPlan(plan) {
   if (!allowLeave()) return;
+  navigationId++;
+  state.menuScreen = false;
   if (!Array.isArray(plan?.boards) || !plan.boards.length || !plan.machine) {
     toast("Este plano antigo não tem o desenho completo. Gere um novo plano.");
     return;
@@ -1132,7 +1196,6 @@ window.addEventListener("hashchange", () => {
     renderAuth();
   }
 });
-showLoading(app,"Preparando seu ambiente…");
 if (/^#(?:redefinir=|google)/.test(window.location.hash)) {
   await renderAuth();
 } else {
