@@ -240,6 +240,13 @@ function preferredTree(a, b, machine) {
   return a;
 }
 export function validatePlan(plan, lines, { improveCuts = true } = {}) {
+  ensure(plan.machine && Number.isFinite(plan.machine.serra) && plan.machine.serra > 0 &&
+    Number.isSafeInteger(plan.machine.fases) && plan.machine.fases > 0 &&
+    Number.isFinite(plan.machine.corteMaximo) && plan.machine.corteMaximo > 0,
+    "Parâmetros de corte inválidos.");
+  ensure(plan.machine.fasesMaquina === undefined ||
+    (Number.isSafeInteger(plan.machine.fasesMaquina) && plan.machine.fases <= plan.machine.fasesMaquina),
+    "O plano excede o máximo de fases da máquina.");
   const expected = new Map(expandPieces(lines).map((p) => [p.unitId, p]));
   const seen = new Set(),
     scraps = new Set(),

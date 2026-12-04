@@ -47,8 +47,12 @@ const metadata = (body) =>
 export function piece(body) {
   object(body);
   ensure(body.rotacaoFixa === undefined || [0, 90].includes(body.rotacaoFixa), "Posição exigida deve ser 0 ou 90 graus.");
+  if (body.idsOriginais !== undefined) ensure(Array.isArray(body.idsOriginais) && body.idsOriginais.length <= 500 &&
+    body.idsOriginais.every(id => typeof id === "string" && id.trim().length > 0 && id.length <= 100),
+    "Identificadores individuais do XML inválidos.");
   return {
     ...metadata(body),
+    ...(body.idsOriginais !== undefined ? {idsOriginais:body.idsOriginais.map(id => id.trim())} : {}),
     codigo: text(body.codigo, "Código"),
     descricao: text(body.descricao, "Descrição"),
     largura: number(body.largura, "Largura", 0.001),
@@ -136,12 +140,18 @@ export function machine(body) {
   object(body);
   const profile = body.perfilCadastros ?? "literal";
   ensure(["literal", "pontual"].includes(profile), "Convenção de cadastros inválida.");
+  const fasesMaquina = integer(body.fasesMaquina ?? (profile === "pontual" ? 6 : 20), "Máximo de fases da máquina", 1, 20);
+  const fases = integer(body.fases, "Fases", 1, fasesMaquina);
   return {
     perfilCadastros: profile,
     nome: text(body.nome, "Nome"),
     serra: number(body.serra, "Serra", 0.01, 20),
     corteMaximo: number(body.corteMaximo, "Corte máximo", 1),
-    fases: integer(body.fases, "Fases", 1, 20),
+    fases,
+    fasesMaquina,
+    refiloInterno: number(body.refiloInterno ?? (profile === "pontual" ? 5 : 0), "Refilo interno", 0, 1000),
+    restoFase: number(body.restoFase ?? (profile === "pontual" ? 2.1 : 0), "Resto de fase", 0, 1000),
+    empilhamentoMaximo: number(body.empilhamentoMaximo ?? 60, "Empilhamento máximo", 0.001, 1000),
     minimoRetalhoLargura: number(
       body.minimoRetalhoLargura,
       "Largura mínima do retalho",

@@ -19,15 +19,16 @@ test('ajuda funciona por foco, teclado e toque sem enviar o formulário',()=>{
   dom.window.close();
 });
 
-test('formulário preserva os cinco parâmetros e leitura de unidades sem liberar edição a outro perfil',()=>{
+test('formulário preserva parâmetros de corte e controlador e leitura de unidades sem liberar edição a outro perfil',()=>{
   const dom=new JSDOM(machineView({...machine,nome:'Perfil <teste>'},true)),form=dom.window.document.querySelector('form');
   const data=Object.fromEntries(new dom.window.FormData(form));
   for(const [key,value] of Object.entries(machine))assert.equal(data[key],key==='nome'?'Perfil <teste>':String(value));
-  assert.equal(form.querySelectorAll('input[type=number]').length,5);
-  assert.equal(form.querySelectorAll('.input-unit').length,4);
+  assert.equal(form.querySelectorAll('input[type=number]').length,9);
+  assert.equal(data.refiloInterno,'5');assert.equal(data.restoFase,'2.1');assert.equal(data.fasesMaquina,'6');assert.equal(data.empilhamentoMaximo,'60');
+  assert.equal(form.querySelectorAll('.input-unit').length,7);
   form.querySelectorAll('input[type=number]').forEach(input=>{
     assert.ok(input.labels.length);
-    if(input.name!=='fases')assert.equal(dom.window.document.getElementById(input.getAttribute('aria-describedby')).textContent,'mm');
+    if(!['fases','fasesMaquina'].includes(input.name))assert.equal(dom.window.document.getElementById(input.getAttribute('aria-describedby')).textContent,'mm');
   });
   dom.window.close();
   const readonly=new JSDOM(machineView(machine,false)),doc=readonly.window.document;

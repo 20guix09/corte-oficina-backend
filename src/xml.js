@@ -50,6 +50,10 @@ export function parsePromobDocument(source) {
     pieces.push({
       ...piece({
         codigo: String(item.UNIQUEID || item.ID || ""),
+        ...(array(item.METADATAS?.METADATA).some(m => m.ID === "UniqueIdCollection") ? {
+          idsOriginais: String(array(item.METADATAS?.METADATA).find(m => m.ID === "UniqueIdCollection").VALUE || "")
+            .split(";").map(id => id.trim()).filter(Boolean),
+        } : {}),
         descricao: item.DESCRIPTION,
         largura: decimal(item.WIDTH),
         comprimento: decimal(item.DEPTH),

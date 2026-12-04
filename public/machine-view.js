@@ -9,11 +9,19 @@ const fields = [
   ['minimoRetalhoLargura','Lado menor da sobra','Menor lado mínimo para considerar uma sobra reaproveitável. O valor inicial de 200 mm é uma sugestão configurável.','1','1','mm'],
   ['minimoRetalhoComprimento','Lado maior da sobra','Maior lado mínimo para considerar uma sobra reaproveitável. O valor inicial de 400 mm é uma sugestão configurável.','1','1','mm'],
 ];
+const controllerFields = [
+  ['refiloInterno','Refilo interno','Valor da foto do plugin: 5 mm. Registrado para conferência; a reserva em cada troca de fase ainda não participa do cálculo.','0','0.01','mm',1000],
+  ['restoFase','Resto de fase','Valor da foto do plugin: 2,1 mm. Registrado para conferência; ainda não participa do cálculo.','0','0.01','mm',1000],
+  ['fasesMaquina','Máximo de fases da máquina','Limite do controlador. O limite de fases do plano não pode exceder este valor.','1','1','',20],
+  ['empilhamentoMaximo','Altura máxima do pacote','Valor da foto do plugin: 60 mm. A sequência de conferência usa uma chapa por vez, sem empilhamento automático.','0.001','0.001','mm',1000],
+];
 function help(id,label,text) {
   return `<span class="field-help"><button type="button" class="help-toggle" aria-label="Ajuda: ${esc(label)}" aria-expanded="false" aria-controls="help-${id}" aria-describedby="help-${id}">?</button><span id="help-${id}" class="help-content" role="tooltip" hidden>${esc(text)}</span></span>`;
 }
 export function machineView(machine, canEdit) {
   const readonly = canEdit ? '' : ' readonly';
+  const values = {...(machine.perfilCadastros === 'pontual' ? {refiloInterno:5,restoFase:2.1,fasesMaquina:6} : {refiloInterno:0,restoFase:0,fasesMaquina:20}),empilhamentoMaximo:60,...machine};
+  const inputs = list => list.map(([name,label,tip,min,step,unit,max])=>`<div class="machine-field"><div class="machine-label"><label for="machine-${name}">${label}</label>${help(name,label,tip)}</div><div class="machine-input${unit ? ' has-unit' : ''}"><input id="machine-${name}" name="${name}" type="number" value="${esc(values[name])}" min="${min}" step="${step}"${max ? ` max="${max}"` : ''}${unit ? ` aria-describedby="unit-${name}"` : ''} required${readonly}>${unit ? `<span class="input-unit" id="unit-${name}">${unit}</span>` : ''}</div></div>`).join('');
   return `<section class="machine-settings"><section class="card machine-card" aria-labelledby="machine-card-title">
     <div class="machine-card-heading"><div><h2 id="machine-card-title">Perfil de corte</h2><p>Configure os cortes e o tamanho mínimo das sobras.</p></div><span class="machine-profile-tag">${canEdit ? 'Configuração da oficina' : 'Somente leitura'}</span></div>
     <form id="machine-form">
@@ -21,7 +29,8 @@ export function machineView(machine, canEdit) {
         <div class="machine-field"><label for="machine-nome">Nome do perfil</label><input id="machine-nome" name="nome" value="${esc(machine.nome)}" required maxlength="120"${readonly}></div>
         <div class="machine-field"><div class="machine-label"><label for="machine-perfil">Convenção de importação</label>${help('convention','Convenção de importação',conventionHelp)}</div><select id="machine-perfil" name="perfilCadastros"${canEdit ? '' : ' disabled'}>${CADASTRO_PROFILES.map(([value,label])=>`<option value="${esc(value)}" ${value === (machine.perfilCadastros || 'literal') ? 'selected' : ''}>${esc(value === "literal" ? "Padrão · nomes do XML" : label.replace("cadastros e ",""))}</option>`).join('')}</select></div>
       </div>
-      <fieldset class="machine-parameters"><legend>Corte e sobras</legend><div class="machine-numbers">${fields.map(([name,label,tip,min,step,unit,max])=>`<div class="machine-field"><div class="machine-label"><label for="machine-${name}">${label}</label>${help(name,label,tip)}</div><div class="machine-input${unit ? ' has-unit' : ''}"><input id="machine-${name}" name="${name}" type="number" value="${esc(machine[name])}" min="${min}" step="${step}"${max ? ` max="${max}"` : ''}${unit ? ` aria-describedby="unit-${name}"` : ''} required${readonly}>${unit ? `<span class="input-unit" id="unit-${name}">${unit}</span>` : ''}</div></div>`).join('')}</div></fieldset>
+      <fieldset class="machine-parameters"><legend>Corte e sobras</legend><div class="machine-numbers">${inputs(fields)}</div></fieldset>
+      <details class="machine-controller"><summary>Parâmetros da Titanium</summary><p class="muted">Refilo interno e resto de fase ficam registrados no plano; o cálculo dessas reservas ainda está pendente. Confira os valores antes de salvar.</p><fieldset class="machine-parameters"><legend>Controlador</legend><div class="machine-numbers">${inputs(controllerFields)}</div></fieldset></details>
       <div class="machine-actions"><p id="machine-form-status" role="status">${canEdit ? 'As alterações valem para os próximos planos.' : 'Somente o administrador pode alterar este perfil.'}</p>${canEdit ? '<button type="submit" class="primary" id="save-machine">Salvar regras</button>' : ''}</div>
     </form>
   </section>

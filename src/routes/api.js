@@ -24,6 +24,7 @@ import { materialKey, importOrientation } from "../../public/domain.js";
 import { renderPlanPdf } from "../services/pdf.js";
 import { renderLabelsPdf } from "../services/labels.js";
 import { parseTitanium, compareTitanium } from "../services/titanium.js";
+import { buildCutSequence, sequenceCsv } from "../services/cut-sequence.js";
 import { validatePlan, analyzeMaterials } from "../engine.js";
 
 export function registerApi(app, store, { secureCookie, appOrigin, providers, registrationToken = "", installationCompanyId = "", installationName = "Pontual" }) {
@@ -464,7 +465,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
         company(req),
         "machine",
         old.id,
-        v.machine({...req.body, perfilCadastros: req.body.perfilCadastros ?? old.perfilCadastros ?? "literal"}),
+        v.machine({...old, ...req.body, perfilCadastros: req.body.perfilCadastros ?? old.perfilCadastros ?? "literal"}),
         req.body.versao,
       )),
     });
@@ -1038,6 +1039,15 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
       aviso:
         "Arquivo de revisão. Exportação Titanium .lote pendente de validação.",
     });
+  });
+  app.get("/api/projetos/:id/planos/:planId/sequencia", async (req, res) => {
+    const record = await plan(req);
+    ensure(req.query.formato === undefined || req.query.formato === "csv", "Formato de sequência inválido.");
+    const packet = buildCutSequence(record);
+    res.set("Cache-Control", "no-store");
+    if (req.query.formato === "csv") {
+      res.type("text/csv; charset=utf-8").attachment(`conferencia-cortes-${record.id}.csv`).send(sequenceCsv(packet));
+    } else res.attachment(`conferencia-cortes-${record.id}.json`).json(packet);
   });
   app.post("/api/projetos/:id/planos/:planId/retalhos", edit, async (req, res) => {
     const record = (await plan(req));

@@ -283,3 +283,7 @@ td small { font-size:12px; }
 @container (max-width:360px) { .machine-card { padding:20px 17px; } .machine-numbers { grid-template-columns:minmax(0,1fr); } .machine-numbers .machine-label { min-height:24px; } .machine-actions .primary { width:100%; } .machine-validation-note { align-items:flex-start; } .machine-validation-note>p { flex:1; } }
 .machine-field select { appearance:none; padding-right:36px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23666b60' stroke-width='1.5'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-size:14px; background-position:right 13px center; }
 [data-theme=dark] .machine-field select { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23b3bbaa' stroke-width='1.5'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); }
+
+.machine-controller { margin-top:24px; }
+.machine-controller>summary { cursor:pointer; font-size:13px; font-weight:600; }
+.machine-controller .machine-numbers { grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); }

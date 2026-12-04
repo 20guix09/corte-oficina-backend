@@ -119,10 +119,24 @@ export function compareTitanium(reference, lines, {perfilCadastros = "literal"} 
   });
   const direct = [], unmatched = new Set(reference.pecas);
   const codeCounts = new Map();
-  for (const p of lines) add(codeCounts, p.codigo, 1);
+  // O Promob agrupa peças iguais em uma linha; o lote conserva o ID de cada unidade.
+  // Só usamos a coleção se for completa e sem duplicatas. Nunca casamos apenas por tamanho.
+  const codesFor = p => Array.isArray(p.idsOriginais) && p.idsOriginais.length === p.quantidade &&
+    new Set(p.idsOriginais).size === p.quantidade ? p.idsOriginais : [p.codigo];
+  const expectedCodes = new Map(), actualCodes = new Map();
   for (const p of lines) {
-    if (codeCounts.get(p.codigo) !== 1) continue;
-    const refs=reference.pecas.filter(r => r.codigo && r.codigo===p.codigo);
+    const codes = codesFor(p);
+    for (const code of codes) add(expectedCodes, code, codes === p.idsOriginais ? 1 : p.quantidade);
+  }
+  for (const p of reference.pecas) add(actualCodes, p.codigo, p.quantidade);
+  const codeDifferences = [...new Set([...expectedCodes.keys(), ...actualCodes.keys()])].flatMap(codigo => {
+    const e = expectedCodes.get(codigo) || 0, a = actualCodes.get(codigo) || 0;
+    return e === a ? [] : [{codigo, quantidadeProjeto:e, quantidadeLote:a}];
+  });
+  for (const p of lines) for (const code of codesFor(p)) add(codeCounts, code, 1);
+  for (const p of lines) {
+    const codes = new Set(codesFor(p).filter(code => codeCounts.get(code) === 1));
+    const refs=reference.pecas.filter(r => r.codigo && codes.has(r.codigo));
     for (const r of refs) {
       unmatched.delete(r);
       const m=reference.materiais.find(m=>m.id===r.materialId),
@@ -134,7 +148,7 @@ export function compareTitanium(reference, lines, {perfilCadastros = "literal"} 
           (sourceMeaning?.codigo === "branco-uma-face" && clean(p.material) === clean(m.tipo) && ["branco","cores.branco"].includes(clean(m.cor)))),
         xmlL = Number(p.chapaXml?.comprimento), xmlW = Number(p.chapaXml?.largura),
         hasFormat = Number.isFinite(xmlL) && xmlL > 0 && Number.isFinite(xmlW) && xmlW > 0;
-      direct.push({codigo:p.codigo,descricao:p.descricao,
+      direct.push({codigo:r.codigo,codigoLinha:p.codigo,descricao:p.descricao,
         materialProjeto:[p.fornecedor,p.linha,p.acabamento,p.material,`${p.espessura} mm`].filter(Boolean).join(" · "),
         materialLote:m.descricao||m.cor,medidasConferem:size,materialConfere:materialMatches(p,m),
         interpretacaoProjeto:sourceMeaning?.texto || "",interpretacaoLote:targetMeaning?.texto || "",
@@ -150,12 +164,14 @@ export function compareTitanium(reference, lines, {perfilCadastros = "literal"} 
     comparacao: {
       unidadesProjeto:lines.reduce((n,p)=>n+p.quantidade,0),
       medidasEQuantidadesConferem: reference.resumo.unidadesSemMedidas === 0 && differences.length === 0,
+      identidadesEQuantidadesConferem: codeDifferences.length === 0,
+      diferencasIdentificadores: codeDifferences,
       diferencasMedidas:differences, correspondenciasPorCodigo:direct,
       divergenciasMaterial:direct.filter(r=>!r.materialConfere).length,
       nomesOperacionaisExplicados:direct.filter(r=>!r.materialConfere && r.nomeOperacionalExplicado).length,
       divergenciasNaoExplicadas:direct.filter(r=>!r.materialConfere && !r.nomeOperacionalExplicado).length,
       etiquetasSemCodigoCorrespondente:unmatched.size,
-      materiaisIntegralmenteConferidos:unmatched.size===0 && direct.length>0 && direct.every(r=>r.materialConfere),
+      materiaisIntegralmenteConferidos:codeDifferences.length===0 && unmatched.size===0 && direct.length>0 && direct.every(r=>r.materialConfere),
     },
     aviso:"Conferência de referência. Coincidência de medidas não comprova o pedido, o sentido do veio ou a execução na máquina. Os comandos não foram homologados. Nenhum cadastro, peça, plano ou estoque foi alterado.",
   };

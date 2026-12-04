@@ -10,6 +10,10 @@ node qa/auditar-lote.mjs /caminho/referencia.lote /caminho/pedido.xml
 
 O XML é opcional. A saída padrão é `tmp/auditoria-titanium/auditoria.json`. Um terceiro argumento permite escolher outra pasta. `execucaoValidada` permanece falso. O script somente lê os arquivos, sem cadastrar estoque ou enviar comandos.
 
+A leitura do XML preserva a coleção `UniqueIdCollection` para associar os códigos individuais do lote às linhas agrupadas. A associação exige uma coleção completa e sem duplicatas; medidas iguais, sozinhas, não identificam uma peça. A conferência também aponta diferenças de quantidade por código.
+
+Foi implementada a geração da sequência geométrica por blocos, com refilos externos quando viáveis, cotas locais, dependências e conferência de área. Ela é uma saída de revisão JSON/CSV, não um programa nativo. Consulte [Sequência física e teste](SEQUENCIA-E-TESTE-TITANIUM.md) para os parâmetros registrados, limites e procedimento no computador da oficina.
+
 ## Estrutura observada no par Elias
 
 | Campo | Observação no arquivo de referência |
@@ -37,4 +41,4 @@ Depois dessa validação, a transferência automática pode ser feita por um age
 
 ## Critério para liberar
 
-Uma revisão aprovada no aplicativo demonstra validação pelas regras atualmente implementadas. A liberação para a máquina dependerá também da validação do exportador para o controlador específico e do teste físico. A versão 1.5.0 entrega planejamento, relatórios e leitura de referência, com essa integração ainda pendente.
+Uma revisão aprovada no aplicativo demonstra validação pelas regras atualmente implementadas. A liberação para a máquina dependerá também da validação do exportador para o controlador específico e do teste físico. A versão atual entrega planejamento, relatórios, leitura de referência e sequência geométrica de conferência, com o emissor nativo e a homologação física ainda pendentes.

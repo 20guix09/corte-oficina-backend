@@ -12,6 +12,25 @@ const sample = readFileSync(new URL("../exemplos/lote-demonstracao.lote", import
   xml = readFileSync(new URL("../exemplos/projeto-conferencia.xml", import.meta.url), "utf8"),
   pieces = parsePromobDocument(xml).pieces;
 
+test("IDs individuais do Promob permitem conferir unidades agrupadas sem casar apenas por tamanho", () => {
+  const withIds = xml.replace('<REFERENCES>', '<METADATAS><METADATA ID="UniqueIdCollection" VALUE="100;101"/></METADATAS><REFERENCES>');
+  const lines = parsePromobDocument(withIds).pieces;
+  assert.deepEqual(lines[0].idsOriginais,["100","101"]);
+  lines[1].idsOriginais=["200"];
+  const reference = parseTitanium(sample), first = reference.pecas[0], second = reference.pecas[1];
+  reference.pecas=[{...first,codigo:"100",quantidade:1},{...first,codigo:"101",quantidade:1},{...second,codigo:"200",quantidade:1}];
+  const result=compareTitanium(reference,lines);
+  assert.equal(result.comparacao.etiquetasSemCodigoCorrespondente,0);
+  assert.equal(result.comparacao.identidadesEQuantidadesConferem,true);
+  assert.equal(result.comparacao.correspondenciasPorCodigo.length,3);
+  assert.equal(result.comparacao.materiaisIntegralmenteConferidos,false);
+  lines[0].idsOriginais=["100","100"];
+  const duplicate=compareTitanium(reference,lines);
+  assert.equal(duplicate.comparacao.identidadesEQuantidadesConferem,false);
+  assert.equal(duplicate.comparacao.etiquetasSemCodigoCorrespondente,1);
+  assert.throws(()=>parsePromobDocument(withIds.replace('VALUE="100;101"','VALUE="'+'x'.repeat(101)+'"')),/Identificadores/);
+});
+
 test("leitor Titanium: agrupa unidades, preserva material desconhecido e comandos sem executar", () => {
   const lote = parseTitanium(sample);
   assert.equal(lote.resumo.unidadesEtiquetadas, 3);
@@ -101,8 +120,17 @@ test("API: análise é isolada por empresa, exige perfil e não modifica projeto
   assert.equal((await op(url+"/titanium/analisar","POST",{xml:sample})).status,403);
 });
 test("PDF das etiquetas: uma página por unidade, dimensões originais, giro e histórico preservados", async t=>{
-  const {c,url,client,register,system}=await setup(t);
+  const {c,url,client,register,system,base}=await setup(t);
   const plan=(await c(url+"/otimizar","POST",{tentativas:2})).body.dados;
+  const sequenceRoute = url+`/planos/${plan.id}/sequencia`;
+  const sequence = await c(sequenceRoute);
+  assert.equal(sequence.status,200,JSON.stringify(sequence.body));
+  assert.equal(sequence.body.formato,"pontual-sequencia-geometrica-v1");
+  assert.equal(sequence.body.liberadoParaMaquina,false);
+  assert.match(sequence.headers.get("content-disposition"),/conferencia-cortes/);
+  assert.equal((await c(sequenceRoute+"?formato=lote")).status,400);
+  const csv = await fetch(base+sequenceRoute+"?formato=csv");
+  assert.equal(csv.status,401);
   const report=(await c(url+`/planos/${plan.id}/relatorio`)).body.dados;
   const labels=labelData(report);
   assert.equal(labels.length,3);
@@ -117,6 +145,7 @@ test("PDF das etiquetas: uma página por unidade, dimensões originais, giro e h
   await c(url+`/pecas/${part.id}`,"PUT",{...part,descricao:"Novo nome",largura:100,bordas:"Nova borda"});
   const old=(await c(url+`/planos/${plan.id}/relatorio`)).body.dados;
   assert.deepEqual(labelData(old),labels);
+  assert.deepEqual((await c(sequenceRoute)).body,sequence.body);
   assert.equal((await c(url+`/planos/${plan.id}/etiquetas.pdf`)).status,200);
   const rotated=structuredClone(report),p=rotated.boards[0].pieces[0];
   p.larguraOriginal=p.h;p.comprimentoOriginal=p.w;p.bordas="Borda original E1";
@@ -125,6 +154,7 @@ test("PDF das etiquetas: uma página por unidade, dimensões originais, giro e h
   assert.ok((await renderLabelsPdf(rotated)).length>1000);
   const b=client();await register(b,"pdf-other@example.test");
   assert.equal((await b(url+`/planos/${plan.id}/etiquetas.pdf`)).status,404);
+  assert.equal((await b(sequenceRoute)).status,404);
   const company = system.store.accounts.findByEmail("admin@example.test").company_id;
   const legacy = {...plan};delete legacy.pecasSnapshot;
   const oldPlan = system.store.create(company,"plan",legacy,url.split("/").at(-1));
