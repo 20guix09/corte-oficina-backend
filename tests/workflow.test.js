@@ -147,7 +147,7 @@ test("fluxo real: abrir, sair e reabrir, montar manualmente e otimizar com chapa
     el("[data-nav=maquina]").click();
     await wait(()=>el("#machine-form [name=perfilCadastros]"));
     el("#machine-form [name=perfilCadastros]").value="pontual";
-    el("#machine-form").requestSubmit(el("#machine-form button"));
+    el("#machine-form").requestSubmit(el("#machine-form button[type=submit]"));
     await wait(()=>el("#toast").textContent==="Regras salvas para os próximos planos.");
     assert.equal(el("#machine-form [name=perfilCadastros]").value,"pontual");
   } finally {

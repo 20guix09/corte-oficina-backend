@@ -1,3 +1,4 @@
+import {machineView,bindMachineHelp} from "./machine-view.js";
 import {createDataCache} from "./data-cache.js";
 import {readWorkspace} from "./workspace-client.js";
 import {showLoading,taskLoading,brandCompletion} from "./loading.js";
@@ -8,7 +9,7 @@ import { icon, themeControl } from "./interface.js";
 import { mountAccess } from "./access-view.js";
 import { drawBoard, setupDrag } from "./editor.js";
 import { materialKey, DEFAULT_SHEET, pieceShapes } from "./domain.js";
-import { materialConvention, CADASTRO_PROFILES } from "./material-conventions.js";
+import { materialConvention } from "./material-conventions.js";
 import { buildReport, reportSections } from "./report.js";
 import { mountViewport } from "./viewport.js";
 import { titaniumView } from "./titanium-view.js";
@@ -587,12 +588,21 @@ async function setupMaterials() {
 function renderMachine() {
   const m = state.machine;
   shell(
-    `<section class="card"><h2>Perfil de corte</h2><p class="muted">O valor das fases limita mudanças de direção ao longo de cada ramo da sequência. A interpretação do controlador ainda precisa ser conferida.</p><form id="machine-form">${select("perfilCadastros", "Convenção dos cadastros e orientação XML", CADASTRO_PROFILES, m.perfilCadastros || "literal")}<p class="muted">No perfil Pontual, Rosa identifica branco de uma face; ISOPOR é o apelido da chapa de formato especial. Na orientação XML, Y exige posição a 90° e N exige 0°, sem giro adicional. Essa interpretação foi inferida do PDF Vet Care e exige conferência do operador. Os nomes e as medidas originais são preservados. Configure o giro no cadastro de cada material.</p><div class="grid">${field("nome", "Nome do perfil", m.nome)}${field("serra", "Espaço consumido pela serra (mm)", m.serra, "number", 'min="0.01" step="0.01" required')}${field("corteMaximo", "Comprimento máximo de corte (mm)", m.corteMaximo, "number", 'min="1" required')}${field("fases", "Limite de fases", m.fases, "number", 'min="1" max="20" required')}${field("minimoRetalhoLargura", "Lado menor mínimo da sobra útil (mm)", m.minimoRetalhoLargura, "number", 'min="1" required')}${field("minimoRetalhoComprimento", "Lado maior mínimo da sobra útil (mm)", m.minimoRetalhoComprimento, "number", 'min="1" required')}</div><div class="actions">${state.user.role === "admin" ? '<button class="primary">Salvar regras</button>' : '<p class="muted">Somente o administrador altera o perfil.</p>'}</div></form></section><div class="notice">Parâmetros iniciais: serra de 5 mm, corte de 2800 mm e 6 fases, conforme a foto do plugin. Os limites de sobra de 200 × 400 mm são uma sugestão configurável. Refilo interno, resto de fase, pinças e acabamento manual ainda não são simulados. O plano exige conferência do operador.</div>`,
+    machineView(m, state.user.role === "admin"),
     "Regras de corte",
     "Uma sequência passante, com as peças e o sentido do veio preservados.",
   );
-  $("#machine-form").onsubmit = async (event) => {
+  const form = $("#machine-form"), save = $("#save-machine");
+  bindMachineHelp(form);
+  const markChanged = () => { if(save) $("#machine-form-status").textContent = "Alterações não salvas."; };
+  form.addEventListener("input",markChanged);
+  form.addEventListener("change",markChanged);
+  form.onsubmit = async (event) => {
     event.preventDefault();
+    if (!save || save.disabled) return;
+    const ticket = navigationId, epoch = sessionEpoch;
+    save.disabled = true;
+    save.textContent = "Salvando…";
     try {
       const data = new FormData(event.target),
         body = Object.fromEntries(data);
@@ -607,10 +617,12 @@ function renderMachine() {
       await api("/api/maquina", "PUT", { ...body, versao: m.versao });
       await refreshStock();
       state.reference = null;
-      renderMachine();
-      toast("Regras salvas para os próximos planos.");
+      if (ticket === navigationId && epoch === sessionEpoch && state.view === "maquina") renderMachine();
+      if (epoch === sessionEpoch) toast("Regras salvas para os próximos planos.");
     } catch (e) {
       toast(e.message);
+    } finally {
+      if (save.isConnected) { save.disabled = false; save.textContent = "Salvar regras"; }
     }
   };
 }
