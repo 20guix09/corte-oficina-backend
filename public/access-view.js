@@ -9,7 +9,7 @@ function input(name, title, type, auto, options = "") {
   return `<div class="access-field"><label for="f-${name}">${title}</label><div class="input-line"><input id="f-${name}" name="${name}" type="${type}" autocomplete="${auto}" aria-describedby="msg-${name}" ${name === "email" ? 'placeholder="Seu e-mail de acesso"' : secret ? 'placeholder="Digite sua senha"' : ""} ${options}>${secret ? `<button type="button" class="eye" data-eye="${name}" aria-label="Mostrar ${title.toLowerCase()}" aria-pressed="false">${eye}</button>` : ""}</div><small id="msg-${name}" class="field-message"></small></div>`;
 }
 const views = {
-  login:["Bom ter você por aqui.", "Entre para continuar o planejamento da sua oficina.", "Entrar no sistema", "Entrando…"],
+  login:["Entrar na Pontual", "Acesse sua conta para continuar de onde parou.", "Entrar no sistema", "Entrando…"],
   register:["Crie sua empresa", "Você será o primeiro administrador da oficina.", "Criar empresa", "Criando empresa…"],
   forgot:["Recuperar acesso", "Use o e-mail que você cadastrou na oficina.", "Enviar link", "Enviando…"],
   reset:["Escolha uma nova senha", "Use a nova senha no próximo acesso.", "Salvar nova senha", "Salvando…"]
@@ -48,9 +48,9 @@ export async function mountAccess(root, api, boot) {
     const [title,sub,action,busy] = views[mode];
     const signup = mode === "register", login = mode === "login", forgot = mode === "forgot", newPass = signup || mode === "reset";
     const linking = !!google && ((signup && !google.existing) || (login && google.existing));
-    root.innerHTML = `<main class="auth auth-pontual"><section class="auth-box" aria-labelledby="access-title">
+    root.innerHTML = `<main class="auth auth-pontual"><aside class="access-story" aria-label="Pontual Móveis"><a class="story-brand" href="/" aria-label="Pontual Móveis, início"><img src="/assets/pontual-logo.png" width="1568" height="334" alt="Pontual Móveis"></a><div class="story-copy"><span class="story-eyebrow">Planejamento de corte</span><h1>Da ideia ao<br>último corte.</h1><p>Um espaço de trabalho para os projetos, os materiais e a produção da Pontual.</p><div class="story-capabilities"><span>${icon('file')} Projetos</span><span>${icon('materiais')} Chapas</span><span>${icon('retalhos')} Sobras</span></div></div><span class="story-foot">Pontual Móveis <span>Imagem de referência</span></span></aside><section class="auth-box" aria-labelledby="access-title">
       <div class="access-top"><a class="access-brand" href="/" aria-label="Pontual Móveis, início"><img class="brand-logo" src="/assets/pontual-logo.png" alt="Pontual Móveis" width="1568" height="334"></a>${themeControl()}</div>
-      <div class="access-form-wrap"><form id="auth-form" novalidate>
+      <div class="access-form-wrap"><span class="access-section-label">ÁREA DA EQUIPE</span><form id="auth-form" novalidate>
       <header><h2 id="access-title">${title}</h2><p class="muted">${linking ? (login ? "Confirme sua senha uma vez para vincular sua conta Google." : "Confirme os dados da oficina e defina uma senha alternativa.") : sub}</p></header>
       ${notice ? `<p class="access-notice" role="status">${esc(notice)}</p>` : ""}
       ${signup ? input("empresa","Nome da empresa","text","organization","required maxlength=120") + input("nome","Seu nome","text","name","required maxlength=120") + input("telefone","WhatsApp ou telefone (opcional)","tel","tel-national",'inputmode="tel" placeholder="(11) 99999-9999"') : ""}
@@ -65,7 +65,7 @@ export async function mountAccess(root, api, boot) {
       <div class="error" role="alert" id="auth-error" hidden></div>
       ${!forgot || options.mail ? `<button type="submit" class="primary wide" ${connecting || connectionError ? "disabled" : ""}><span>${action}</span></button>` : ""}
       ${options.google && (login || signup) && !linking ? '<a href="/api/auth/google/start" class="google-entry">Continuar com Google</a>' : ""}
-      ${login ? `<div class="access-footer">${registrationEnabled ? '<p>É dono ou gestor? <button type="button" class="link" id="toggle-auth" data-mode="register">Criar uma nova empresa</button></p>' : ''}<p>${options.installation ? 'Acesso exclusivo à ' + esc(options.installation.name) + '. ' : ''}Peça seu acesso ao administrador.</p></div>` : '<button type="button" class="link back-link" data-mode="login">← Voltar para entrar</button>'}
+      ${login ? `<div class="access-footer">${registrationEnabled ? '<p>É dono ou gestor? <button type="button" class="link" id="toggle-auth" data-mode="register">Criar uma nova empresa</button></p>' : ''}<p>${options.installation ? 'Acesso exclusivo à ' + esc(options.installation.name) + '. ' : ''}Peça seu acesso ao administrador.</p></div>` : '<button type="button" class="link back-link" data-mode="login">Voltar para entrar</button>'}
       </form></div><footer class="access-legal"><span class="product-status">Planejamento de corte</span><a class="demo-link" href="/exemplo-editor.html?projeto=promob">Explorar projeto de demonstração</a><a href="/informacoes.html#privacidade" target="_blank" rel="noopener">Privacidade e termos ${icon("shield")}</a></footer></section>
       </main>`;
     const form = root.querySelector("form");

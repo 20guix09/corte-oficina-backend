@@ -1,18 +1,129 @@
-.brand-loading { min-height:100svh; display:grid; place-items:center; padding:28px; overflow:hidden; background:var(--bg,#f3f3ef); color:var(--ink,#292a25); font-family:system-ui,sans-serif; }
-.loader-content { width:min(360px,76vw); text-align:center; }
-.loader-brand { width:100%; height:auto; display:block; overflow:visible; }
-.loader-draw { stroke-dasharray:1; stroke-dashoffset:1; animation:brand-construct 1.8s cubic-bezier(.3,.6,.3,1) forwards; }
-.loader-name { opacity:0; transform:translateY(12px); animation:brand-arrive .9s ease-out 1s forwards; }
-.loader-beam { opacity:0; animation:brand-light 2s ease-in-out 1.2s infinite; }
-.brand-loading p { margin:32px 0 0; font-size:14px; color:var(--muted,#666b60); line-height:1.6; }
-.loader-line { height:2px; width:42px; margin:18px auto 0; background:var(--line,#e1e3da); border-radius:3px; overflow:hidden; }
-.loader-line::after { content:""; display:block; width:50%; height:100%; background:var(--gold,#a79d67); animation:brand-wait 1.4s ease-in-out infinite alternate; }
-.task-loading { position:fixed; top:18px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:12px; z-index:1000; max-width:calc(100vw - 32px); border:1px solid var(--line,#e1e3da); border-radius:10px; padding:12px 18px; box-shadow:0 6px 24px #17241a12; background:var(--surface,#fff); color:var(--ink,#292a25); font:500 14px/1.5 system-ui,sans-serif; }
-.task-loading[hidden] { display:none; }
-.task-spinner { flex:none; width:15px; height:15px; border:1.5px solid var(--line,#ddd); border-top-color:var(--gold,#a79d67); border-radius:50%; animation:loader-spin .85s linear infinite; }
-@keyframes brand-construct { to { stroke-dashoffset:0; } }
-@keyframes brand-arrive { to { opacity:1; transform:translateY(0); } }
-@keyframes brand-light { 0% { opacity:0; transform:translateX(0) skewX(-18deg); } 15% { opacity:.5; } 70%,100% { opacity:0; transform:translateX(2200px) skewX(-18deg); } }
-@keyframes brand-wait { to { transform:translateX(100%); } }
-@keyframes loader-spin { to { transform:rotate(360deg); } }
-@media(prefers-reduced-motion:reduce) { .loader-draw,.loader-name,.loader-beam,.loader-line::after,.task-spinner { animation:none; } .loader-draw { stroke-dashoffset:0; } .loader-name { opacity:1; transform:none; } .loader-line,.loader-beam { display:none; } }
+.brand-loading {
+  min-height:100svh;
+  display:grid;
+  place-items:center;
+  padding:28px;
+  overflow:hidden;
+  background:var(--bg,#f4f6fa);
+  color:var(--ink,#17243b);
+  font-family:Manrope,system-ui,sans-serif
+}
+.loader-content {
+  width:min(300px,70vw);
+  text-align:center
+}
+.loader-brand {
+  width:100%;
+  height:auto;
+  display:block;
+  overflow:visible;
+  filter:brightness(0);
+  opacity:.86
+}
+.loader-draw {
+  stroke-dasharray:1;
+  stroke-dashoffset:1;
+  animation:brand-construct 1.9s cubic-bezier(.3,.6,.3,1) forwards
+}
+.loader-name {
+  opacity:0;
+  transform:translateY(6px);
+  animation:brand-arrive 1s ease-out 1s forwards
+}
+.loader-beam {
+  display:none
+}
+.brand-loading p {
+  margin:33px 0 0;
+  font-size:13px;
+  line-height:1.7;
+  letter-spacing:.015em;
+  color:var(--muted,#697a90)
+}
+.loader-line {
+  height:3px;
+  width:100px;
+  margin:19px auto 0;
+  background:var(--line,#e3e9f1);
+  border-radius:5px;
+  overflow:hidden
+}
+.loader-line::after {
+  content:'';
+  display:block;
+  width:45%;
+  height:100%;
+  border-radius:5px;
+  background:var(--primary,#2563eb);
+  animation:brand-wait 2.2s ease-in-out infinite alternate
+}
+[data-theme=dark] .loader-brand {
+  filter:brightness(0) invert(1);
+  opacity:.9
+}
+.task-loading {
+  position:fixed;
+  bottom:24px;
+  left:50%;
+  transform:translateX(-50%);
+  display:flex;
+  align-items:center;
+  gap:12px;
+  z-index:1800;
+  max-width:calc(100vw - 32px);
+  border:1px solid var(--line,#e3e9f1);
+  border-radius:8px;
+  padding:12px 18px;
+  background:var(--surface,#fff);
+  color:var(--ink,#17243b);
+  box-shadow:0 5px 20px #0b213614;
+  font:550 12px/1.6 Manrope,system-ui,sans-serif
+}
+.task-loading[hidden] {
+  display:none
+}
+.task-spinner {
+  flex:none;
+  width:15px;
+  height:15px;
+  border:1.5px solid var(--line,#e3e9f1);
+  border-top-color:var(--primary,#2563eb);
+  border-radius:50%;
+  animation:loader-spin 1s linear infinite
+}
+@keyframes brand-construct {
+  to {
+    stroke-dashoffset:0
+  }
+}
+@keyframes brand-arrive {
+  to {
+    opacity:1;
+    transform:translateY(0)
+  }
+}
+@keyframes brand-wait {
+  to {
+    transform:translateX(125%)
+  }
+}
+@keyframes loader-spin {
+  to {
+    transform:rotate(360deg)
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .loader-draw,.loader-name,.loader-line::after,.task-spinner {
+    animation:none
+  }
+  .loader-draw {
+    stroke-dashoffset:0
+  }
+  .loader-name {
+    opacity:1;
+    transform:none
+  }
+  .loader-line {
+    display:none
+  }
+}
