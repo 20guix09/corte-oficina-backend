@@ -6,8 +6,8 @@
 }
 :root {
   font:16px/1.55 Manrope,system-ui,sans-serif;
-  color:var(--ink,#17243b);
-  background:var(--bg,#f4f6fa)
+  color:var(--ink,#24352c);
+  background:var(--bg,#edf2ef)
 }
 * {
   box-sizing:border-box

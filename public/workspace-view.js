@@ -1,3 +1,4 @@
+import {overviewPanels} from "./dashboard-view.js";
 import {icon,themeControl} from './interface.js';
 import {escapeHtml as e} from './report.js';
 
@@ -7,23 +8,27 @@ export function workspaceView({content,title,subtitle,user,view,navOpen,showRefr
   const production=[['projetos','Projetos'],['materiais','Chapas e materiais'],['retalhos','Banco de sobras']];
   const management=[['maquina','Regras de corte'],...(user.role==='admin'?[['equipe','Equipe']]:[]),['conta','Minha conta']];
   const links=list=>list.map(([id,label])=>`<button type="button" data-nav="${id}" aria-current="${view===id?'page':'false'}" class="${view===id?'active':''}">${icon(id)}<span>${label}</span></button>`).join('');
+  const overview=view==='projetos'&&showRefresh;
+  const hour=new Date().getHours(),salutation=hour<12?'Bom dia':hour<18?'Boa tarde':'Boa noite';
+  const heading=overview?`${salutation}, ${user.name?.trim().split(/\s+/)[0] || 'equipe'}`:title;
   return `<div class="shell" data-screen="${editor?'editor':e(view)}">
     <aside class="sidebar ${navOpen?'nav-open':''}" id="main-sidebar">
       <div class="sidebar-head"><a class="logo" id="workspace-home" href="/" aria-label="Pontual Móveis, início"><img class="brand-logo" src="/assets/pontual-logo.png" width="1568" height="334" alt="Pontual Móveis"></a><button type="button" id="toggle-menu" class="mobile-menu" aria-label="Abrir ou fechar menu" aria-controls="workspace-nav" aria-expanded="${navOpen}">${icon('menu')}</button></div>
-      <div class="workspace-chip"><span class="workspace-monogram">P</span><span><strong>Oficina Pontual</strong><small>Planejamento de produção</small></span></div>
+
       <nav id="workspace-nav" aria-label="Navegação principal"><div class="nav-group"><span class="nav-label">Produção</span>${links(production)}</div><div class="nav-group"><span class="nav-label">Gerenciar</span>${links(management)}</div></nav>
-      <div class="sidebar-note">${icon('layers')}<p>Do projeto à produção.<span>Organize cada etapa em um só lugar.</span></p></div>
+
       <div class="bottom"><div class="sidebar-profile"><span class="avatar">${e(initials)}</span><span><strong>${e(user.name)}</strong><small>${e(role)}</small></span><button id="logout" title="Sair da conta" aria-label="Sair da conta">${icon('logout')}</button></div></div>
     </aside>
-    <main class="main" id="main-content"><div class="workspace-bar no-print"><div class="breadcrumbs">${icon('grid')}<span>Área de trabalho</span>${icon('chevron')}<strong>${e(title)}</strong></div><div class="topbar-actions"><span class="workspace-unit">Unidade <b>mm</b></span>${showRefresh?`<button type="button" id="refresh-view" class="refresh-view icon-button" aria-label="Atualizar dados desta tela" title="Atualizar dados">${icon('refresh')}</button>`:''}${themeControl()}<span class="avatar avatar-small" title="${e(user.name)}">${e(initials)}</span></div></div>
-      <div class="workspace-content"><header class="topbar"><div><p class="eyebrow">${editor?'Planejamento de corte':view==='projetos'?'Visão da oficina':'Área de trabalho'}</p><h1>${e(title)}</h1>${subtitle?`<p class="muted">${e(subtitle)}</p>`:''}</div>${headerActions?`<div class="page-heading-actions no-print">${headerActions}</div>`:`<span class="workspace-date no-print">${new Intl.DateTimeFormat('pt-BR',{day:'numeric',month:'long'}).format(new Date())}</span>`}</header>${content}<footer class="workspace-footer no-print"><span>Pontual Móveis</span><span>Planejamento de produção</span></footer></div>
+    <main class="main" id="main-content"><div class="workspace-bar no-print"><form id="workspace-search" class="workspace-search" role="search"><label class="sr-only" for="workspace-search-input">Buscar projetos da oficina</label>${icon('search')}<input type="search" id="workspace-search-input" placeholder="Buscar projetos, clientes ou pedidos" autocomplete="off"><kbd>Ctrl K</kbd></form><div class="topbar-actions"><span class="workspace-today">${icon('calendar')}${new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',year:'numeric'}).format(new Date())}</span><span class="workspace-unit">mm</span>${showRefresh?`<button type="button" id="refresh-view" class="refresh-view icon-button" aria-label="Atualizar dados desta tela" title="Atualizar dados">${icon('refresh')}</button>`:''}${themeControl()}<span class="avatar avatar-small" title="${e(user.name)}">${e(initials)}</span></div></div>
+      <div class="workspace-content"><header class="topbar"><div><h1>${e(heading)}</h1>${subtitle?`<p class="muted">${e(subtitle)}</p>`:''}</div>${headerActions?`<div class="page-heading-actions no-print">${headerActions}</div>`:`<span class="workspace-date no-print">${new Intl.DateTimeFormat('pt-BR',{day:'numeric',month:'long'}).format(new Date())}</span>`}</header>${content}<footer class="workspace-footer no-print"><span>Pontual Móveis</span><span>Planejamento de produção</span></footer></div>
     </main></div>`;
 }
 
-export function dashboardView({user,projects,materials,scraps,canEdit}) {
+export function dashboardView({user,projects,materials,scraps,canEdit,metric}) {
   const available=scraps.filter(s=>s.status==='disponivel').length;
   const totalArea=scraps.filter(s=>s.status==='disponivel').reduce((n,s)=>n+s.comprimento*s.largura/1e6,0);
-  return `<div class="stats dashboard-stats"><div class="stat"><span class="stat-mark">${icon('projetos')}</span><span>Projetos na oficina</span><strong>${projects.length}</strong><small>Pedidos e planejamentos salvos</small></div><div class="stat"><span class="stat-mark">${icon('materiais')}</span><span>Chapas e materiais</span><strong>${materials.length}</strong><small>Formatos no seu catálogo</small></div><div class="stat"><span class="stat-mark">${icon('retalhos')}</span><span>Sobras disponíveis</span><strong>${available}<em>${totalArea.toLocaleString('pt-BR',{maximumFractionDigits:2})} m²</em></strong><small>Material para os próximos pedidos</small></div></div>
+  return `<div class="stats dashboard-stats"><div class="stat"><span class="stat-mark">${icon('projetos')}</span><span>Projetos na oficina</span><strong>${projects.length}</strong><small>Planejamentos cadastrados</small></div><div class="stat"><span class="stat-mark">${icon('materiais')}</span><span>Tipos de chapa</span><strong>${materials.length}</strong><small>Formatos no catálogo</small></div><div class="stat"><span class="stat-mark">${icon('retalhos')}</span><span>Sobras disponíveis</span><strong>${available}</strong><small>Entre ${scraps.length} sobras cadastradas</small></div><div class="stat"><span class="stat-mark">${icon('layers')}</span><span>Área disponível</span><strong>${totalArea.toLocaleString('pt-BR',{maximumFractionDigits:2})}<em>m²</em></strong><small>Área bruta, antes dos refilos</small></div></div>
+    ${overviewPanels({projects,scraps,canEdit,metric})}
     <section class="card projects-panel"><div class="projects-heading"><div><h2>Todos os projetos <span class="count-badge">${projects.length}</span></h2><p class="muted">Continue de onde parou ou comece um novo pedido.</p></div><label class="search-field">${icon('search')}<input id="search-project" aria-label="Buscar projeto" placeholder="Buscar projeto, cliente ou pedido"></label></div><div class="table-wrap"><table><thead><tr><th>Projeto</th><th>Cliente</th><th>Origem</th><th>Atualizado em</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody id="project-rows"></tbody></table></div></section>
     <div class="integration-note">${icon('shield')}<p><strong>Planeje, confira, produza.</strong> Revise os planos com o operador. A integração Titanium permanece em validação.</p></div>`;
 }

@@ -1,3 +1,4 @@
+import {chartView} from "./dashboard-view.js";
 import {workspaceView,dashboardView,projectRow,stockView,stockRow,projectActions} from "./workspace-view.js";
 import {machineView,bindMachineHelp} from "./machine-view.js";
 import {createDataCache} from "./data-cache.js";
@@ -19,6 +20,7 @@ const $ = (s) => document.querySelector(s),
   modal = $("#modal");
 const state = {
   user: null,
+  dashboardMetric: "projects",
   view: "projetos",
   projects: [],
   materials: [],
@@ -46,6 +48,12 @@ const workspaceCache = createDataCache(() => readWorkspace(api));
 const teamCache = createDataCache(async () => (await api("/api/equipe")).dados);
 app.addEventListener("input", () => { menuEdited = true; });
 app.addEventListener("change", () => { menuEdited = true; });
+document.addEventListener("keydown",event=>{
+  const search=$("#workspace-search-input");
+  if(search && !modal.open && (event.ctrlKey||event.metaKey) && event.key.toLowerCase()==="k") {
+    event.preventDefault();search.focus();
+  }
+});
 const esc = (v) =>
   String(v ?? "").replace(
     /[&<>"']/g,
@@ -161,6 +169,17 @@ function shell(content, title, subtitle = "", headerActions = "") {
   state.viewportCleanup = null;
   app.innerHTML = workspaceView({content,title,subtitle,user:state.user,view:state.view,
     navOpen:state.navOpen,showRefresh:state.menuScreen && !state.draft,editor:Boolean(state.draft),headerActions});
+  const searchForm=$("#workspace-search");
+  if(searchForm)searchForm.onsubmit=async event=>{
+    event.preventDefault();const query=$("#workspace-search-input").value;
+    try {
+      await navigate("projetos");
+      if(state.view!=="projetos"||!state.menuScreen)return;
+      const field=$("#search-project");
+      if(field){field.value=query;field.dispatchEvent(new window.Event("input",{bubbles:true}));field.focus();field.scrollIntoView?.({block:"center"});}
+      if($("#workspace-search-input"))$("#workspace-search-input").value=query;
+    }catch(error){toast(error.message);}
+  };
   click("workspace-home", event => { event.preventDefault(); return navigate("projetos"); });
   click("refresh-view", () => {
     if (menuEdited && !confirm("Há campos preenchidos nesta tela. Descartar e atualizar?")) return;
@@ -266,13 +285,23 @@ async function navigate(view, {force = false} = {}) {
 
 function renderProjects() {
   shell(dashboardView({user:state.user,projects:state.projects,materials:state.materials,
-    scraps:state.scraps,canEdit:editable()}), "Projetos", "Acompanhe seus pedidos e prepare os próximos cortes.",projectActions(editable()));
+    scraps:state.scraps,canEdit:editable(),metric:state.dashboardMetric}), "Projetos", "Acompanhe seus pedidos e prepare os próximos cortes.",projectActions(editable()));
   mountTable($("#project-rows"),state.projects,{
     columns:5,search:$("#search-project"),text:p=>`${p.nome} ${p.cliente} ${p.pedido}`,
     empty:'Nenhum projeto encontrado. Importe um XML ou crie seu primeiro projeto.',
     row:projectRow,
     onRender:()=>document.querySelectorAll('[data-open]').forEach(button=>button.onclick=()=>openProject(button.dataset.open).catch(error=>toast(error.message)))
   });
+  function bindChart() {
+    document.querySelectorAll('[data-chart-metric]').forEach(button=>button.onclick=()=>{
+      state.dashboardMetric=button.dataset.chartMetric;
+      $("#dashboard-chart").innerHTML=chartView(state.projects,state.scraps,state.dashboardMetric);
+      bindChart();
+    });
+  }
+  bindChart();
+  click("dashboard-scraps",()=>navigate("retalhos"));
+  click("quick-project",()=>projectDialog());
   click("new-project",()=>projectDialog());
   click("new-import",()=>projectDialog(undefined,true));
 }

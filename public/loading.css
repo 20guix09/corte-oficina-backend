@@ -4,8 +4,8 @@
   place-items:center;
   padding:28px;
   overflow:hidden;
-  background:var(--bg,#f4f6fa);
-  color:var(--ink,#17243b);
+  background:var(--bg,#edf2ef);
+  color:var(--ink,#24352c);
   font-family:Manrope,system-ui,sans-serif
 }
 .loader-content {
@@ -38,13 +38,13 @@
   font-size:13px;
   line-height:1.7;
   letter-spacing:.015em;
-  color:var(--muted,#697a90)
+  color:var(--muted,#65746b)
 }
 .loader-line {
   height:3px;
   width:100px;
   margin:19px auto 0;
-  background:var(--line,#e3e9f1);
+  background:var(--line,#e0e7e2);
   border-radius:5px;
   overflow:hidden
 }
@@ -54,7 +54,7 @@
   width:45%;
   height:100%;
   border-radius:5px;
-  background:var(--primary,#2563eb);
+  background:var(--primary,#285b49);
   animation:brand-wait 2.2s ease-in-out infinite alternate
 }
 [data-theme=dark] .loader-brand {
@@ -71,11 +71,11 @@
   gap:12px;
   z-index:1800;
   max-width:calc(100vw - 32px);
-  border:1px solid var(--line,#e3e9f1);
+  border:1px solid var(--line,#e0e7e2);
   border-radius:8px;
   padding:12px 18px;
   background:var(--surface,#fff);
-  color:var(--ink,#17243b);
+  color:var(--ink,#24352c);
   box-shadow:0 5px 20px #0b213614;
   font:550 12px/1.6 Manrope,system-ui,sans-serif
 }
@@ -86,8 +86,8 @@
   flex:none;
   width:15px;
   height:15px;
-  border:1.5px solid var(--line,#e3e9f1);
-  border-top-color:var(--primary,#2563eb);
+  border:1.5px solid var(--line,#e0e7e2);
+  border-top-color:var(--primary,#285b49);
   border-radius:50%;
   animation:loader-spin 1s linear infinite
 }

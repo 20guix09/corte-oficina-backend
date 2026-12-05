@@ -21,7 +21,7 @@ test("tema começa claro, muda por teclado/clique e preserva a preferência apó
   assert.equal(w.localStorage.getItem("pontual-theme"),"dark");
   assert.equal(w.document.querySelector("button").getAttribute("aria-pressed"),"true");
   assert.match(w.document.querySelector("button").getAttribute("aria-label"),/claro/);
-  assert.equal(w.document.querySelector("meta").content,"#101724");
+  assert.equal(w.document.querySelector("meta").content,"#1d2420");
   w.document.querySelector("main").innerHTML='<button type="button" data-theme-toggle>Tema na próxima tela</button>';
   w.document.querySelector("button").click();
   assert.equal(root.dataset.theme,"light");

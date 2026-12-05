@@ -13,7 +13,7 @@
   flex-direction:column;
   justify-content:space-between;
   padding:48px 52px 32px;
-  background-color:#112740;
+  background-color:#193c30;
   color:white;
   isolation:isolate
 }
@@ -22,7 +22,7 @@
   position:absolute;
   inset:0;
   z-index:-1;
-  background:linear-gradient(180deg,#0d233e9c 0%,#0d233e25 24%,#081c37d9 78%,#081c37ef 100%)
+  background:linear-gradient(180deg,#14382a9c 0%,#14382a25 24%,#102c23d9 78%,#102c23ef 100%)
 }
 .story-brand {
   display:block;
@@ -41,11 +41,11 @@
 }
 .story-eyebrow {
   display:inline-block;
-  color:#d2e1f7;
+  color:#d0e2d7;
   font-size:12px;
   font-weight:650;
   letter-spacing:.05em;
-  border-left:2px solid #7facf4;
+  border-left:2px solid #aecbbd;
   padding-left:11px
 }
 .story-copy h1 {
@@ -60,39 +60,39 @@
   max-width:350px;
   font-size:14px;
   line-height:1.85;
-  color:#bcd0e9;
+  color:#c0d5c9;
   margin-bottom:27px
 }
 .story-capabilities {
   display:flex;
   flex-wrap:wrap;
   gap:20px;
-  border-top:1px solid #d1e4ff33;
+  border-top:1px solid #d1e6d733;
   padding-top:21px
 }
 .story-capabilities span {
   display:flex;
   gap:8px;
   align-items:center;
-  color:#e1edff;
+  color:#e0eee5;
   font-size:12px
 }
 .story-capabilities .ui-icon {
   width:16px;
   height:16px;
-  color:#adc9f0
+  color:#b7d1c3
 }
 .story-foot {
   display:flex;
   justify-content:space-between;
   gap:20px;
   padding-top:35px;
-  color:#c4d5ed;
+  color:#c8dbcf;
   font-size:11px
 }
 .story-foot>span {
   font-size:10px;
-  color:#8fa7c7
+  color:#9db9a7
 }
 .auth-pontual .auth-box {
   display:flex;
@@ -521,4 +521,11 @@ input:-webkit-autofill {
   .connection-dot {
     animation:none
   }
+}
+.access-brand img {
+  filter:brightness(0);
+  opacity:.88
+}
+[data-theme=dark] .access-brand img {
+  filter:brightness(0) invert(1)
 }

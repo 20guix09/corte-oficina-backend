@@ -1,0 +1,583 @@
+/* Painel inspirado na referência enviada: dados reais e controles locais. */
+.overview-layout {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 286px;
+  gap:16px;
+  margin-bottom:22px;
+  align-items:stretch
+}
+.activity-card {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  min-height:416px;
+  margin:0;
+  padding:21px 23px
+}
+.chart-heading {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:16px;
+  margin-bottom:20px
+}
+.chart-heading h2 {
+  font-size:17px;
+  font-weight:600;
+  letter-spacing:-.4px;
+  margin:0 0 5px
+}
+.chart-heading p {
+  font-size:11px;
+  color:var(--muted);
+  margin:0;
+  line-height:1.7
+}
+.chart-tabs {
+  display:flex;
+  align-items:center;
+  gap:3px;
+  flex:none;
+  padding:3px;
+  border:1px solid var(--line);
+  border-radius:22px;
+  background:var(--surface-soft)
+}
+.chart-tabs button {
+  min-height:29px;
+  border:0;
+  border-radius:18px;
+  padding:6px 13px;
+  font-size:11px;
+  font-weight:550;
+  background:transparent;
+  color:var(--muted)
+}
+.chart-tabs button.selected {
+  background:var(--primary);
+  color:var(--on-primary)
+}
+.chart-tabs button:hover:not(.selected) {
+  background:var(--line)
+}
+.chart-plot {
+  position:relative;
+  flex:1;
+  display:flex;
+  align-items:center;
+  min-width:0;
+  min-height:270px;
+  max-width:100%;
+  overflow:auto;
+  overscroll-behavior-x:contain
+}
+.chart-plot svg {
+  display:block;
+  width:100%;
+  min-width:600px;
+  height:auto;
+  overflow:visible
+}
+.chart-grid line {
+  stroke:var(--line);
+  stroke-width:1;
+  stroke-dasharray:3 5
+}
+.chart-grid text,.chart-label {
+  font-family:Manrope,system-ui,sans-serif;
+  font-size:12px;
+  fill:var(--muted)
+}
+.chart-bar {
+  fill:#a9c4b6;
+  transform-box:fill-box;
+  transform-origin:center bottom;
+  animation:chart-grow .6s cubic-bezier(.2,.7,.2,1) both;
+  animation-delay:calc(var(--bar-index)*35ms)
+}
+.chart-bar.latest {
+  fill:#2c5f4b
+}
+.chart-column:hover .chart-bar {
+  fill:#3f7b61
+}
+[data-theme=dark] .chart-bar {
+  fill:#648c76
+}
+[data-theme=dark] .chart-bar.latest {
+  fill:#bed8c9
+}
+[data-theme=dark] .chart-column:hover .chart-bar {
+  fill:#d0e3d8
+}
+.chart-footer {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px;
+  padding-top:18px;
+  margin-top:12px;
+  border-top:1px solid var(--line);
+  color:var(--muted);
+  font-size:11px
+}
+.chart-footer strong {
+  font-size:19px;
+  font-weight:550;
+  color:var(--ink);
+  margin:0 3px 0 7px;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.5px
+}
+.chart-legend {
+  display:flex;
+  align-items:center;
+  gap:7px
+}
+.chart-legend i {
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--primary)
+}
+.chart-empty {
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  gap:9px;
+  padding:25px;
+  text-align:center;
+  color:var(--muted);
+  pointer-events:none
+}
+.chart-empty>.ui-icon {
+  width:31px;
+  height:31px;
+  margin-bottom:4px;
+  stroke-width:1.25;
+  color:var(--accent)
+}
+.chart-empty strong {
+  font-size:15px;
+  font-weight:550;
+  color:var(--ink)
+}
+.chart-empty p {
+  font-size:12px;
+  line-height:1.8;
+  max-width:290px;
+  margin:0
+}
+.chart-plot.is-empty svg {
+  opacity:.15
+}
+.overview-aside {
+  display:flex;
+  flex-direction:column;
+  gap:15px;
+  min-width:0
+}
+.quick-project-card {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  flex:1;
+  min-width:0;
+  min-height:198px;
+  padding:21px 23px;
+  border:1px solid #356e55;
+  border-radius:9px;
+  background:linear-gradient(125deg,#224e3d,#356a52);
+  color:#edf5ef
+}
+.quick-card-label {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-size:11px;
+  font-weight:500;
+  color:#c5dbcc;
+  line-height:1.5;
+  margin-bottom:14px
+}
+.quick-card-label .ui-icon {
+  width:14px;
+  height:14px
+}
+.quick-project-card h2 {
+  color:#f0f7f1;
+  font-size:23px;
+  font-weight:500;
+  letter-spacing:-.7px;
+  line-height:1.35;
+  margin:0 0 9px;
+  overflow-wrap:anywhere
+}
+.quick-project-card p {
+  font-size:11px;
+  line-height:1.8;
+  color:#c3d9ca;
+  margin:0 0 17px;
+  overflow-wrap:anywhere
+}
+.quick-project-card button {
+  min-height:34px;
+  font-size:11px;
+  background:#e0eee4;
+  border:1px solid #e0eee4;
+  color:#244936;
+  padding:8px 12px;
+  border-radius:7px;
+  margin-top:auto
+}
+.quick-project-card button:hover {
+  background:#f0f7f2
+}
+.quick-project-card button .ui-icon {
+  width:14px;
+  height:14px
+}
+.quick-project-card small {
+  display:block;
+  font-size:10px;
+  color:#b7cfbf;
+  border-top:1px solid #d4e9db33;
+  padding-top:11px;
+  margin-top:16px;
+  width:100%
+}
+[data-theme=dark] .quick-project-card {
+  background:linear-gradient(125deg,#c3d9cc,#abc8b8);
+  border-color:#b5d0c0;
+  color:#244532
+}
+[data-theme=dark] .quick-project-card h2 {
+  color:#1e3e2d
+}
+[data-theme=dark] .quick-project-card p,[data-theme=dark] .quick-card-label {
+  color:#476453
+}
+[data-theme=dark] .quick-project-card small {
+  color:#4e6d59;
+  border-color:#6e907c66
+}
+[data-theme=dark] .quick-project-card button {
+  background:#234f3a;
+  border-color:#234f3a;
+  color:#e8f3eb
+}
+[data-theme=dark] .quick-project-card button:hover {
+  background:#163e2a
+}
+.availability-card {
+  margin:0;
+  padding:21px 20px;
+  min-width:0
+}
+.availability-card h2 {
+  font-size:15px;
+  font-weight:550;
+  letter-spacing:-.25px;
+  margin-bottom:20px
+}
+.availability-content {
+  display:flex;
+  align-items:center;
+  gap:18px
+}
+.availability-ring {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:100px;
+  height:100px;
+  border-radius:50%;
+  background:conic-gradient(var(--primary) 0 var(--availability),var(--line) var(--availability) 100%)
+}
+.availability-ring>div {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  width:80px;
+  height:80px;
+  border-radius:50%;
+  background:var(--surface);
+  gap:1px
+}
+.availability-ring strong {
+  font-size:25px;
+  font-weight:500;
+  letter-spacing:-.8px;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums
+}
+.availability-ring span {
+  font-size:9px;
+  color:var(--muted)
+}
+.availability-content dl {
+  display:grid;
+  gap:11px;
+  min-width:0;
+  flex:1;
+  margin:0;
+  font-size:10px;
+  color:var(--muted)
+}
+.availability-content dl>div {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:10px
+}
+.availability-content dt {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin:0
+}
+.availability-content dd {
+  margin:0;
+  color:var(--ink);
+  font-size:12px;
+  font-variant-numeric:tabular-nums
+}
+.availability-content i {
+  width:6px;
+  height:6px;
+  flex:none;
+  border-radius:50%;
+  background:var(--line-strong)
+}
+.availability-content .available-key {
+  background:var(--primary)
+}
+.availability-content .reserved-key {
+  background:#a6bfb0
+}
+.availability-content .other-key {
+  background:var(--line-strong)
+}
+.availability-card>button {
+  justify-content:space-between;
+  width:100%;
+  margin-top:20px;
+  padding:11px 0 0;
+  min-height:29px;
+  border:0;
+  border-top:1px solid var(--line);
+  border-radius:0;
+  background:transparent;
+  color:var(--muted);
+  font-size:10px;
+  font-weight:500;
+  text-align:left
+}
+.availability-card>button:hover {
+  color:var(--accent)
+}
+.availability-card>button .ui-icon {
+  width:12px;
+  height:12px
+}
+@keyframes chart-grow {
+  from {
+    transform:scaleY(.05);
+    opacity:.4
+  }
+  to {
+    transform:scaleY(1);
+    opacity:1
+  }
+}
+@media(max-width:1280px) {
+  .overview-layout {
+    grid-template-columns:minmax(0,1fr) 265px;
+    gap:13px
+  }
+  .activity-card {
+    padding:20px
+  }
+  .quick-project-card {
+    padding:20px
+  }
+  .availability-card {
+    padding:20px 17px
+  }
+  .availability-content {
+    gap:12px
+  }
+  .availability-ring {
+    width:90px;
+    height:90px
+  }
+  .availability-ring>div {
+    width:72px;
+    height:72px
+  }
+  .availability-ring strong {
+    font-size:23px
+  }
+  .chart-heading {
+    gap:12px
+  }
+  .chart-heading h2 {
+    font-size:16px
+  }
+  .chart-tabs button {
+    padding-inline:10px
+  }
+}
+@media(max-width:1180px) {
+  .overview-layout {
+    grid-template-columns:minmax(0,1fr)
+  }
+  .overview-aside {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr))
+  }
+  .activity-card {
+    min-height:375px
+  }
+  .chart-plot {
+    min-height:230px
+  }
+  .quick-project-card {
+    min-height:215px
+  }
+  .availability-content {
+    justify-content:center;
+    gap:25px
+  }
+  .availability-content dl {
+    flex:none;
+    min-width:125px
+  }
+  .chart-plot svg {
+    min-width:600px
+  }
+}
+@media(max-width:800px) {
+  .overview-aside {
+    grid-template-columns:minmax(0,1fr)
+  }
+  .quick-project-card {
+    min-height:190px
+  }
+  .availability-content {
+    justify-content:flex-start;
+    gap:25px
+  }
+  .availability-content dl {
+    flex:1;
+    max-width:230px
+  }
+  .chart-heading {
+    flex-wrap:wrap;
+    gap:15px
+  }
+  .chart-tabs {
+    margin-left:auto
+  }
+  .activity-card {
+    min-height:360px
+  }
+}
+@media(max-width:480px) {
+  .overview-layout {
+    gap:13px
+  }
+  .activity-card {
+    padding:18px 16px;
+    min-height:345px
+  }
+  .chart-heading {
+    display:block;
+    margin-bottom:12px
+  }
+  .chart-heading h2 {
+    font-size:16px
+  }
+  .chart-heading p {
+    font-size:11px
+  }
+  .chart-tabs {
+    width:fit-content;
+    margin:15px 0 0
+  }
+  .chart-tabs button {
+    font-size:12px;
+    min-height:31px;
+    padding-inline:14px
+  }
+  .chart-plot {
+    min-height:205px
+  }
+  .chart-empty {
+    padding:20px;
+    gap:8px
+  }
+  .chart-empty strong {
+    font-size:14px
+  }
+  .chart-empty p {
+    font-size:12px
+  }
+  .chart-footer {
+    font-size:10px;
+    margin-top:0;
+    padding-top:14px
+  }
+  .chart-footer strong {
+    font-size:17px
+  }
+  .quick-project-card {
+    padding:21px;
+    min-height:190px
+  }
+  .quick-project-card h2 {
+    font-size:24px
+  }
+  .quick-project-card p {
+    font-size:12px
+  }
+  .quick-project-card button {
+    font-size:12px;
+    min-height:38px
+  }
+  .availability-card {
+    padding:21px
+  }
+  .availability-content dl {
+    font-size:11px
+  }
+  .availability-card>button {
+    font-size:11px;
+    min-height:34px
+  }
+  .availability-ring {
+    width:104px;
+    height:104px
+  }
+  .availability-ring>div {
+    width:83px;
+    height:83px
+  }
+  .availability-ring strong {
+    font-size:25px
+  }
+  .availability-content {
+    gap:20px
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .chart-bar {
+    animation:none;
+    transform:none
+  }
+}

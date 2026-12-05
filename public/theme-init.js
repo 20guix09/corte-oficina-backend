@@ -5,7 +5,7 @@
     const theme=value === "dark" ? "dark" : "light";
     root.dataset.theme=theme;
     const meta=document.querySelector('meta[name="theme-color"]');
-    if(meta)meta.content=theme === "dark" ? "#101724" : "#f4f6fa";
+    if(meta)meta.content=theme === "dark" ? "#1d2420" : "#edf2ef";
     document.querySelectorAll("[data-theme-toggle]").forEach(button=>{
       button.setAttribute("aria-pressed",String(theme === "dark"));
       button.setAttribute("aria-label","Ativar modo "+(theme === "dark" ? "claro" : "escuro"));

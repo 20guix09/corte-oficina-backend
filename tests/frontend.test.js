@@ -127,7 +127,8 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
     el = (s) => document.querySelector(s);
   try {
     await import("../public/app.js");
-    assert.match(el("h1").textContent, /Projetos/);
+    assert.match(el("h1").textContent, /^(Bom dia|Boa tarde|Boa noite), Teste$/);
+    assert.ok(el("#project-rows"));
     el("[data-open]").click();
     await tick();
     assert.match(el("h1").textContent, /Cozinha/);
