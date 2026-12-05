@@ -29,8 +29,12 @@ export function chartData(projects,scraps,metric='projects',now=new Date()) {
     total:values.reduce((n,p)=>n+p.value,0),empty:'Sem novos projetos neste período',detail:'Novos projetos aparecem neste gráfico conforme forem cadastrados.'};
 }
 
-export function chartView(projects,scraps,metric='projects',now=new Date()) {
-  const data=chartData(projects,scraps,metric,now),W=760,H=265,left=44,right=18,top=20,bottom=43;
+export function chartView(projects,scraps,metric='projects',now=new Date(),viewportWidth=760) {
+  const original=chartData(projects,scraps,metric,now),W=Math.max(260,Math.min(900,Number(viewportWidth)||760));
+  const compact=W<480;
+  const values=compact&&metric==='scraps'&&original.values.length>6
+    ? [...original.values.slice(0,5),{label:'Outras',value:original.values.slice(5).reduce((n,p)=>n+p.value,0)}] : original.values;
+  const data={...original,values},H=compact?238:265,left=compact?35:44,right=compact?10:18,top=20,bottom=43;
   const max=Math.max(0,...data.values.map(p=>p.value));
   const upper=metric==='scraps'?Math.max(1,Math.ceil(max*1.15)):Math.max(4,Math.ceil(max/4)*4);
   const width=W-left-right,height=H-top-bottom,step=width/Math.max(1,data.values.length),bar=Math.min(44,step*.48);
@@ -40,12 +44,12 @@ export function chartView(projects,scraps,metric='projects',now=new Date()) {
   }).join('');
   const bars=data.values.map((p,i)=>{
     const h=height*p.value/upper,x=left+step*i+(step-bar)/2,y=top+height-h;
-    return `<g class="chart-column"><rect class="chart-bar ${i===data.values.length-1?'latest':''}" style="--bar-index:${i}" x="${x}" y="${y}" width="${bar}" height="${h}" rx="3"><title>${e(p.label)}: ${number(p.value,metric==='scraps'?2:0)} ${data.unit}</title></rect><text class="chart-label" x="${left+step*i+step/2}" y="${H-17}" text-anchor="middle">${e(p.label)}</text></g>`;
+    return `<g class="chart-column"><rect class="chart-bar ${i===data.values.length-1?'latest':''}" style="--bar-index:${i}" x="${x}" y="${y}" width="${bar}" height="${h}" rx="3"><title>${e(p.label)}: ${number(p.value,metric==='scraps'?2:0)} ${data.unit}</title></rect><text class="chart-label" x="${left+step*i+step/2}" y="${H-17}" text-anchor="middle">${compact&&metric==='projects'&&i%2===1?'':e(p.label)}</text></g>`;
   }).join('');
   return `<div class="chart-heading"><div><h2>${data.title}</h2><p>${data.subtitle}</p></div><div class="chart-tabs" role="group" aria-label="Indicador do gráfico"><button type="button" data-chart-metric="projects" aria-pressed="${metric==='projects'}" class="${metric==='projects'?'selected':''}">Projetos</button><button type="button" data-chart-metric="scraps" aria-pressed="${metric==='scraps'}" class="${metric==='scraps'?'selected':''}">Sobras</button></div></div>
     <div class="chart-plot ${data.total?'':'is-empty'}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${e(data.title)}. Total: ${number(data.total,metric==='scraps'?2:0)} ${data.unit}">${grid}${bars}</svg>${!data.total?`<div class="chart-empty">${icon(metric==='scraps'?'retalhos':'projetos')}<strong>${data.empty}</strong><p>${data.detail}</p></div>`:''}</div>
     <div class="chart-footer"><span class="chart-legend"><i></i>${metric==='scraps'?'Área bruta disponível':'Projetos cadastrados'}</span><span>Total <strong>${number(data.total,metric==='scraps'?2:0)}</strong> ${data.unit}</span></div>
-    <table class="sr-only"><caption>${data.title}</caption><thead><tr><th>${metric==='scraps'?'Espessura':'Dia'}</th><th>${data.unit}</th></tr></thead><tbody>${data.values.map(p=>`<tr><td>${e(p.label)}</td><td>${number(p.value,3)}</td></tr>`).join('')}</tbody></table>`;
+    <table class="sr-only"><caption>${data.title}</caption><thead><tr><th>${metric==='scraps'?'Espessura':'Dia'}</th><th>${data.unit}</th></tr></thead><tbody>${original.values.map(p=>`<tr><td>${e(p.label)}</td><td>${number(p.value,3)}</td></tr>`).join('')}</tbody></table>`;
 }
 
 export function overviewPanels({projects,scraps,canEdit,metric='projects'}) {

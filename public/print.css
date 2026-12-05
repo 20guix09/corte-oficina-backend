@@ -1075,3 +1075,6 @@ dialog h2 {
   .product-status { font-size:.75rem; padding-left:0; border-left:0; }
   .sidebar .logo { max-width:145px; }
 }
+
+/* Campos de senha permanecem fora da impressão, inclusive quando revelados. */
+input[data-password-field], [data-password-toggle] { visibility:hidden!important; }

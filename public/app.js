@@ -1,3 +1,5 @@
+import {enhancePasswords} from "./password-visibility.js";
+import {prepareResponsiveTables,observeContentWidth} from "./responsive.js";
 import {chartView} from "./dashboard-view.js";
 import {workspaceView,dashboardView,projectRow,stockView,stockRow,projectActions} from "./workspace-view.js";
 import {machineView,bindMachineHelp} from "./machine-view.js";
@@ -21,6 +23,8 @@ const $ = (s) => document.querySelector(s),
 const state = {
   user: null,
   dashboardMetric: "projects",
+  chartWidth: 760,
+  chartCleanup: null,
   view: "projetos",
   projects: [],
   materials: [],
@@ -131,6 +135,8 @@ function dialog(title, body, onSubmit, submit = "Salvar") {
   modal.innerHTML = `<div class="dialog-top"><h2>${esc(title)}</h2><button type="button" id="close-modal" aria-label="Fechar">×</button></div><form id="modal-form">${body}<div class="error" id="modal-error" hidden></div><div class="actions"><button class="primary" type="submit">${submit}</button><button id="cancel-modal" type="button">Cancelar</button></div></form>`;
   click("close-modal", () => modal.close());
   click("cancel-modal", () => modal.close());
+  enhancePasswords(modal);
+  prepareResponsiveTables(modal);
   modal.showModal();
   $("#modal-form").onsubmit = async (event) => {
     event.preventDefault();
@@ -160,15 +166,21 @@ function allowLeave() {
 function renderAuth() {
   navigationId++; sessionEpoch++;
   workspaceCache.clear(); teamCache.clear();
+  state.chartCleanup?.();
+  state.chartCleanup = null;
   state.viewportCleanup?.();
   state.viewportCleanup = null;
   return mountAccess(app, api, boot);
 }
 function shell(content, title, subtitle = "", headerActions = "") {
+  state.chartCleanup?.();
+  state.chartCleanup = null;
   state.viewportCleanup?.();
   state.viewportCleanup = null;
   app.innerHTML = workspaceView({content,title,subtitle,user:state.user,view:state.view,
     navOpen:state.navOpen,showRefresh:state.menuScreen && !state.draft,editor:Boolean(state.draft),headerActions});
+  enhancePasswords(app);
+  prepareResponsiveTables(app);
   const searchForm=$("#workspace-search");
   if(searchForm)searchForm.onsubmit=async event=>{
     event.preventDefault();const query=$("#workspace-search-input").value;
@@ -295,11 +307,16 @@ function renderProjects() {
   function bindChart() {
     document.querySelectorAll('[data-chart-metric]').forEach(button=>button.onclick=()=>{
       state.dashboardMetric=button.dataset.chartMetric;
-      $("#dashboard-chart").innerHTML=chartView(state.projects,state.scraps,state.dashboardMetric);
+      $("#dashboard-chart").innerHTML=chartView(state.projects,state.scraps,state.dashboardMetric,new Date(),state.chartWidth);
       bindChart();
     });
   }
   bindChart();
+  state.chartCleanup=observeContentWidth($("#dashboard-chart"),width=>{
+    state.chartWidth=width;
+    $("#dashboard-chart").innerHTML=chartView(state.projects,state.scraps,state.dashboardMetric,new Date(),width);
+    bindChart();
+  });
   click("dashboard-scraps",()=>navigate("retalhos"));
   click("quick-project",()=>projectDialog());
   click("new-project",()=>projectDialog());

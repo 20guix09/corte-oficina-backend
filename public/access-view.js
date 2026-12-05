@@ -1,3 +1,4 @@
+import {enhancePasswords} from "./password-visibility.js";
 import { accessFieldError } from "./access-rules.js";
 import { escapeHtml as esc } from "./report.js";
 import { icon, themeControl } from "./interface.js";
@@ -103,14 +104,7 @@ export async function mountAccess(root, api, boot) {
         validate(el);
       };
     }
-    form.querySelectorAll("[data-eye]").forEach(button => {
-      button.onclick = () => {
-        const el = field(button.dataset.eye), show = el.type === "password";
-        el.type = show ? "text" : "password";
-        button.setAttribute("aria-pressed", String(show));
-        button.setAttribute("aria-label",(show ? "Ocultar " : "Mostrar ") + el.labels[0].textContent.toLowerCase());
-      };
-    });
+    enhancePasswords(form);
     form.querySelectorAll("[data-mode]").forEach(button => button.onclick = () => {
       mode = button.dataset.mode; notice = ""; render();
       root.querySelector("#access-title").setAttribute("tabindex","-1");
