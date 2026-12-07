@@ -754,6 +754,13 @@ body {
   font-size:10px;
   border-top:1px solid var(--line)
 }
+.zoom-toolbar .editor-grid-control,.zoom-toolbar .editor-snap-control {
+  display:flex;align-items:center;gap:7px;margin:0;font-size:11px;white-space:nowrap
+}
+.zoom-toolbar .editor-grid-control select { width:auto;min-height:32px;padding:5px 24px 5px 8px }
+.zoom-toolbar .editor-snap-control input { width:16px;height:16px;min-height:0;margin:0 }
+.drag-position { display:block;padding:9px 13px;color:var(--ink);font-size:12px;font-variant-numeric:tabular-nums;border-top:1px solid var(--line) }
+.drag-position.is-blocked { color:var(--warning);background:var(--warning-bg) }
 .canvas-panel.is-expanded {
   position:fixed;
   inset:16px;
