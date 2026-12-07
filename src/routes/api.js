@@ -25,6 +25,7 @@ import { renderPlanPdf } from "../services/pdf.js";
 import { renderLabelsPdf } from "../services/labels.js";
 import { parseTitanium, compareTitanium } from "../services/titanium.js";
 import { buildCutSequence, sequenceCsv } from "../services/cut-sequence.js";
+import { buildJobPackage } from "../services/job-package.js";
 import { validatePlan, analyzeMaterials } from "../engine.js";
 
 export function registerApi(app, store, { secureCookie, appOrigin, providers, registrationToken = "", installationCompanyId = "", installationName = "Pontual" }) {
@@ -1039,6 +1040,12 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
       aviso:
         "Arquivo de revisão. Exportação Titanium .lote pendente de validação.",
     });
+  });
+  app.get("/api/projetos/:id/planos/:planId/pacote.zip", async (req, res) => {
+    const record = await plan(req);
+    await assertCurrent(req, record);
+    res.type("application/zip").attachment(`conferencia-${record.id}.zip`)
+      .send(await buildJobPackage(record, req.user.company));
   });
   app.get("/api/projetos/:id/planos/:planId/sequencia", async (req, res) => {
     const record = await plan(req);

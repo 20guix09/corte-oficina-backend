@@ -30,7 +30,7 @@ async function start(t, dbPath = ":memory:", options = {}) {
       });
       if (r.headers.has("set-cookie"))
         cookie = r.headers.get("set-cookie").split(";")[0];
-      const pdf = r.headers.get("content-type")?.startsWith("application/pdf");
+      const pdf = /application\/(pdf|zip)/.test(r.headers.get("content-type") || "");
       const bytes = pdf ? Buffer.from(await r.arrayBuffer()) : undefined;
       return {
         bytes,
@@ -794,4 +794,23 @@ test("convenção Pontual preserva posição Y/N, medidas e revisões manuais ao
   assert.equal((await c(url+'/pecas')).body.dados[0].rotacaoFixa,0);
   const historical=(await c(url+'/planos/'+generated.body.dados.id+'/relatorio')).body.dados;
   assert.equal(historical.boards[0].pieces[0].w,2574);
+});
+
+
+test("pacote de conferência exige sessão, isola empresa e recusa revisão desatualizada", async t => {
+  const {client}=await start(t), a=client(), b=client(), guest=client();
+  await register(a); await register(b,"outra@example.test");
+  const {url}=await prepare(a);
+  const generated=await a(url+"/otimizar","POST",{tentativas:2});
+  assert.equal(generated.status,201);
+  const plan=generated.body.dados, endpoint=url+`/planos/${plan.id}/pacote.zip`;
+  assert.equal((await guest(endpoint)).status,401);
+  assert.equal((await b(endpoint)).status,404);
+  const packet=await a(endpoint);
+  assert.equal(packet.status,200);
+  assert.equal(packet.bytes.subarray(0,2).toString(),"PK");
+  assert.match(packet.headers.get("content-disposition"),/conferencia-.*\.zip/);
+  assert.match(packet.headers.get("cache-control"),/no-store/);
+  await a(url+"/pecas","POST",{...piece,codigo:"Nova"});
+  assert.equal((await a(endpoint)).status,409);
 });

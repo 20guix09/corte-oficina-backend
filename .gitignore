@@ -13,3 +13,6 @@ dist/
 .dev.vars.*
 .env.*
 !.env.example
+
+# Backups privados da instalação
+*.pontual-backup

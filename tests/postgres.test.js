@@ -93,6 +93,8 @@ test("PostgreSQL executa login, XML, otimização, relatórios, aprovação e pr
   assert.equal((await a(url+"/planos")).body.dados.length,1);
   assert.equal((await a(url+"/planos/"+plan.id+"/relatorio.pdf")).body.subarray(0,4).toString(),"%PDF");
   assert.equal((await a(url+"/planos/"+plan.id+"/etiquetas.pdf")).status,200);
+  assert.equal((await a(url+"/planos/"+plan.id+"/pacote.zip")).body.subarray(0,2).toString(),"PK");
+  assert.equal((await b(url+"/planos/"+plan.id+"/pacote.zip")).status,404);
   assert.equal((await b(url+"/planos/"+plan.id+"/relatorio")).status,404);
   const approval=await a(url+"/planos/"+plan.id+"/aprovar","POST",{versao:plan.versao});
   assert.equal(approval.status,200,JSON.stringify(approval.body));
