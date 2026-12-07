@@ -14,6 +14,7 @@ import { mountAccess } from "./access-view.js";
 import { drawBoard, setupDrag } from "./editor.js";
 import { materialKey, DEFAULT_SHEET, pieceShapes } from "./domain.js";
 import { placementError, findFreePosition } from "./placement.js";
+import { createBoardChangeGuard } from "./board-navigation.js";
 import { materialConvention } from "./material-conventions.js";
 import { buildReport, reportSections } from "./report.js";
 import { mountViewport } from "./viewport.js";
@@ -84,6 +85,7 @@ const unitIndex = createUnitIndex();
 const units = () => unitIndex(state.pieces).units;
 const unitById = id => unitIndex(state.pieces).byId.get(id);
 const draftReport = createReportMemo(buildReport);
+const boardChanges = createBoardChangeGuard();
 const path = () => `/api/projetos/${state.project.id}`;
 async function downloadFile(route, filename) {
   const response = await fetch(path() + route, {credentials: "same-origin"});
@@ -763,6 +765,7 @@ async function startManual() {
     boards,
     status: "revisao",
   };
+  boardChanges.reset(state.draft.boards);
   state.board = 0;
   state.selected = null;
   state.dirty = true;
@@ -781,6 +784,7 @@ function openPlan(plan) {
   }
   state.viewports = new Map();
   state.draft = structuredClone(plan);
+  boardChanges.reset(state.draft.boards);
   state.board = 0;
   state.selected = null;
   state.dirty = false;
@@ -815,10 +819,21 @@ function boardLabel(board, index) {
   return `${index + 1} · ${board.stock.acabamento} · ${board.stock.espessura} mm${board.stock.fornecedor ? " · " + board.stock.fornecedor : ""}${board.stock.linha ? " · " + board.stock.linha : ""} · ${board.stock.source === "scrap" ? "Sobra " + board.stock.codigo : "Chapa nova"}`;
 }
 function goBoard(index) {
-  state.board = Math.max(
+  const destination = Math.max(
     0,
     Math.min(Number(index) || 0, state.draft.boards.length - 1),
   );
+  if (destination === state.board) return;
+  const current = state.draft.boards[state.board];
+  if (state.dirty && boardChanges.changed(current)) {
+    if (!confirm("Você alterou esta chapa. Deseja trocar de chapa? As alterações serão mantidas no editor, mas ainda precisam ser validadas e salvas.")) {
+      for (const selector of ["#board-select", "#report-board-select"])
+        if ($(selector)) $(selector).value = String(state.board);
+      return;
+    }
+    boardChanges.acknowledge(current);
+  }
+  state.board = destination;
   state.selected = null;
   state.cut = null;
   renderEditor();
@@ -1177,6 +1192,7 @@ function addBoard() {
         pieces: [],
       });
       state.board = p.boards.length - 1;
+      boardChanges.acknowledge(p.boards[state.board]);
       state.selected = null;
       renderEditor();
     },
