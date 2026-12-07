@@ -30,17 +30,23 @@ export function drawBoard(board, selected, cut, escape, options = {}) {
  ${dim ? `<g class="dimension" fill="#294b61" stroke="#294b61" stroke-width="2"><path d="M 0 ${H + 27} v 24 M ${W} ${H + 27} v 24 M 0 ${H + 39} H ${W}" fill="none"/><text x="${W / 2}" y="${H + 82}" text-anchor="middle" stroke="none" font-size="${F}">${cm(W)} cm</text><path d="M -25 0 h -24 M -25 ${H} h -24 M -37 0 V ${H}" fill="none"/><text transform="translate(-59 ${H / 2}) rotate(-90)" text-anchor="middle" stroke="none" font-size="${F}">${cm(H)} cm</text></g>` : ""}
  </svg>`;
 }
-export function setupDrag(svg, board, onSelect, onMove) {
+export function setupDrag(svg, board, onSelect, onMove, canMove = () => true) {
   let drag, frame=null, pending;
   const view=svg.ownerDocument.defaultView;
   const point=(event,matrix)=>new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix);
   function paint() {
     frame=null;
-    if(drag && pending)drag.group.setAttribute("transform",`translate(${pending.x-drag.dx-drag.piece.x} ${pending.y-drag.dy-drag.piece.y})`);
+    if(drag && pending) {
+      const x=Math.round((pending.x-drag.dx)*100)/100,y=Math.round((pending.y-drag.dy)*100)/100;
+      const allowed=canMove(drag.piece.unitId,x,y);
+      if(allowed)drag.group.setAttribute("transform",`translate(${x-drag.piece.x} ${y-drag.piece.y})`);
+      else drag.group.removeAttribute("transform");
+      svg.style.cursor=allowed ? "grabbing" : "not-allowed";
+    }
   }
   function cancel() {
     if(frame!==null)view.cancelAnimationFrame?.(frame);
-    frame=null;pending=null;
+    frame=null;pending=null;svg.style.removeProperty("cursor");
   }
   svg.addEventListener("pointerdown",event=>{
     const target=event.target.closest("[data-unit]");if(!target)return;

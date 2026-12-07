@@ -13,6 +13,7 @@ import { icon, themeControl } from "./interface.js";
 import { mountAccess } from "./access-view.js";
 import { drawBoard, setupDrag } from "./editor.js";
 import { materialKey, DEFAULT_SHEET, pieceShapes } from "./domain.js";
+import { placementError, findFreePosition } from "./placement.js";
 import { materialConvention } from "./material-conventions.js";
 import { buildReport, reportSections } from "./report.js";
 import { mountViewport } from "./viewport.js";
@@ -855,14 +856,21 @@ function bindInspector(p,board,selected) {
     $("#position-form").onsubmit = (event) => {
       event.preventDefault();
       const data = new FormData(event.target);
+      const candidate = { ...selected, x: num(data, "x"), y: num(data, "y") };
+      const error = placementError(board, candidate, p.machine, selected.unitId);
+      if (error) { toast(error); renderEditor(); return; }
+      if (candidate.x === selected.x && candidate.y === selected.y) return;
       checkpoint();
-      selected.x = num(data, "x");
-      selected.y = num(data, "y");
+      Object.assign(selected, candidate);
       renderEditor();
     };
   click("rotate", () => {
+    if (!unitById(selected.unitId)?.giroPermitido) throw new Error("O giro desta peça está bloqueado pelo veio ou pela orientação do cadastro.");
+    const candidate = { ...selected, w: selected.h, h: selected.w };
+    const error = placementError(board, candidate, p.machine, selected.unitId);
+    if (error) throw new Error(error);
     checkpoint();
-    [selected.w, selected.h] = [selected.h, selected.w];
+    Object.assign(selected, candidate);
     renderEditor();
   });
   click("unplace", () => {
@@ -874,12 +882,14 @@ function bindInspector(p,board,selected) {
   click("transfer", () => {
     const target = p.boards.find((b) => b.id === $("[name=destination]").value);
     if (!target) throw new Error("Adicione outra chapa do mesmo material.");
+    if (target === board || key(target.stock) !== key(board.stock)) throw new Error("Escolha outra chapa do mesmo material.");
+    const position = findFreePosition(target, [{ w: selected.w, h: selected.h }], p.machine);
+    if (!position) throw new Error("Não foi encontrada uma posição livre na chapa de destino com espaço para a serra. A peça permaneceu na chapa de origem.");
     checkpoint();
     board.pieces = board.pieces.filter((q) => q.unitId !== selected.unitId);
     target.pieces.push({
       ...selected,
-      x: target.stock.refilos.esquerda,
-      y: target.stock.refilos.superior,
+      ...position,
     });
     state.board = p.boards.indexOf(target);
     renderEditor();
@@ -1003,6 +1013,8 @@ function renderEditor() {
       },
       (id, x, y) => {
         const piece = board.pieces.find((q) => q.unitId === id);
+        const error = placementError(board, { ...piece, x, y }, p.machine, id);
+        if (error) { toast(error); return; }
         if (piece.x !== x || piece.y !== y) {
           checkpoint();
           piece.x = x;
@@ -1010,6 +1022,7 @@ function renderEditor() {
         }
         state.selected = id;
       },
+      (id, x, y) => !placementError(board, { ...board.pieces.find(q => q.unitId === id), x, y }, p.machine, id),
     );
   else
     document.querySelectorAll("[data-unit]").forEach(
@@ -1121,34 +1134,9 @@ function renderEditor() {
   });
 }
 function freePosition(board, original, machine) {
-  const r = board.stock.refilos,
-    k = machine.serra,
-    maxX = board.stock.comprimento - r.direita,
-    maxY = board.stock.largura - r.inferior;
-  const xs = [r.esquerda, ...board.pieces.map((p) => p.x + p.w + k)].sort(
-      (a, b) => a - b,
-    ),
-    ys = [r.superior, ...board.pieces.map((p) => p.y + p.h + k)].sort(
-      (a, b) => a - b,
-    ),
-    shapes = pieceShapes(original);
-  for (const y of ys)
-    for (const x of xs)
-      for (const shape of shapes)
-        if (
-          x + shape.w <= maxX &&
-          y + shape.h <= maxY &&
-          board.pieces.every(
-            (q) =>
-              x + shape.w + k <= q.x ||
-              q.x + q.w + k <= x ||
-              y + shape.h + k <= q.y ||
-              q.y + q.h + k <= y,
-          )
-        )
-          return { x, y, ...shape };
-  return null;
+  return findFreePosition(board, pieceShapes(original), machine);
 }
+
 function addBoard() {
   const p = state.draft,
     used = new Set(

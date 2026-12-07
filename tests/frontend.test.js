@@ -160,6 +160,26 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
     assert.equal(el("#board-svg"), svg, "Selecionar uma peça preserva o desenho e a navegação do editor");
     assert.ok(el("#position-form"));
     assert.equal(el("#rotate").disabled, true);
+    const selectedId=part.dataset.unit;
+    const other=plans[0].boards[0].pieces.find(p=>p.unitId!==selectedId);
+    const originalPosition={x:Number(el('#position-form [name=x]').value),y:Number(el('#position-form [name=y]').value)};
+    for(const position of [{x:other.x,y:other.y},{x:other.x+other.w+4.99,y:other.y},{x:-1,y:1000}]) {
+      el('#position-form [name=x]').value=String(position.x);
+      el('#position-form [name=y]').value=String(position.y);
+      el('#position-form').requestSubmit(el('#position-form button'));
+      assert.equal(Number(el('#position-form [name=x]').value),originalPosition.x);
+      assert.equal(Number(el('#position-form [name=y]').value),originalPosition.y);
+      assert.equal(el('#undo').disabled,true,"Tentativa recusada não entra no histórico");
+    }
+    // Soltar sobre a outra peça preserva a posição e não torna o plano editado.
+    const dragSvg=el('#board-svg'),dragPart=dragSvg.querySelector(`[data-unit="${selectedId}"]`);
+    dragSvg.getScreenCTM=()=>({inverse:()=>({})});dragSvg.setPointerCapture=()=>{};
+    dragPart.dispatchEvent(new dom.window.MouseEvent('pointerdown',{bubbles:true,clientX:originalPosition.x,clientY:originalPosition.y}));
+    dragSvg.dispatchEvent(new dom.window.MouseEvent('pointermove',{bubbles:true,clientX:other.x,clientY:other.y}));
+    assert.equal(dragPart.parentElement.hasAttribute('transform'),false);
+    dragSvg.dispatchEvent(new dom.window.MouseEvent('pointerup',{bubbles:true,clientX:other.x,clientY:other.y}));
+    assert.equal(el('#undo').disabled,true);
+    assert.equal(Number(el('#position-form [name=x]').value),originalPosition.x);
     el("#position-form [name=y]").value = "1000";
     el("#position-form").requestSubmit(el("#position-form button"));
     assert.match(document.body.textContent, /Alterações não validadas/);

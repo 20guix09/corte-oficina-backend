@@ -228,6 +228,15 @@ test("otimização, edição manual inválida, aprovação e registro único de 
     ).status,
     400,
   );
+  // Mesmo contornando o editor, o servidor recusa sobreposição e vão menor que a serra.
+  for (const gap of [-1, 0, plan.machine.serra - 0.01]) {
+    const invalid = structuredClone(boards), a = invalid[0].pieces[0], b = invalid[0].pieces[1];
+    b.x = a.x + a.w + gap; b.y = a.y;
+    const rejected = await c(url + `/planos/${plan.id}`, "PUT", {versao:plan.versao,boards:invalid});
+    assert.equal(rejected.status,400);
+    assert.match(JSON.stringify(rejected.body),/sobrepostas|serra/);
+    assert.equal((await c(url+"/planos")).body.dados.length,1);
+  }
   const manual = await c(url + "/planos/manual", "POST", {
     projectVersion: p.versao,
     boards,
