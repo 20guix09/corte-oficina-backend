@@ -25,6 +25,28 @@ export function labelData(report) {
   return labels;
 }
 
+// Desenho de referência nas dimensões originais, sem inferir veio ou fita de borda.
+export function labelSketch(largura, comprimento) {
+  ensure([largura, comprimento].every(n => Number.isFinite(n) && n > 0), "Peça com medidas inválidas para etiqueta.", 409);
+  const scale = Math.min(64 / largura, 40 / comprimento);
+  const w = largura * scale, h = comprimento * scale;
+  return { x: 207 + (64 - w) / 2, y: 79 + (40 - h) / 2, w, h };
+}
+
+function drawSketch(doc, p) {
+  const {x, y, w, h} = labelSketch(p.largura, p.comprimento);
+  doc.save().strokeColor("#222222").fillColor("#222222").lineWidth(0.7);
+  doc.rect(x, y, w, h).stroke();
+  doc.font("Helvetica-Bold").fontSize(7.5)
+    .text(`${measure(p.largura)} cm`, 205, 66, {width: 68, height: 10, align: "center", lineBreak: false});
+  doc.moveTo(x, y - 3).lineTo(x, 77).moveTo(x + w, y - 3).lineTo(x + w, 77).stroke();
+  doc.save().translate(194, 122).rotate(-90)
+    .text(`${measure(p.comprimento)} cm`, 0, 0, {width: 46, height: 10, align: "center", lineBreak: false}).restore();
+  doc.font("Helvetica").fontSize(5.5)
+    .text("Referência · medidas originais", 187, 124, {width: 86, height: 8, align: "center", lineBreak: false});
+  doc.restore();
+}
+
 export function renderLabelsPdf(report) {
   const labels = labelData(report), mm = 72 / 25.4;
   return new Promise((resolve, reject) => {
@@ -47,11 +69,12 @@ export function renderLabelsPdf(report) {
       text(`Cliente: ${report.project.cliente || report.importado.cliente || "Não informado"}`, 30);
       text(`Projeto: ${report.project.nome || "Não informado"}`, 42);
       text(`Pedido: ${report.project.pedido || report.importado.pedido || "Não informado"}`, 54);
-      text(`Peça ${p.codigo} · ${p.descricao}`, 69, 9, {bold: true, height: 21, lineBreak: true});
-      text(`Material: ${p.material} · ${p.espessura} mm`, 93, 7.5, {height: 18, lineBreak: true});
-      text(`${measure(p.largura)} x ${measure(p.comprimento)} x ${measure(p.espessura)} cm`, 114, 12, {bold: true, height: 15});
-      text(`Chapa ${p.chapa}/${p.totalChapas} · Giro no plano: ${p.giro === null ? "sem registro original" : p.giro ? "90 graus" : "0 grau"}`, 132, 7);
-      text(`Bordas (cadastro original): ${p.bordas}`, 143, 6.7, {height: 14, lineBreak: true});
+      text(`Peça ${p.codigo} · ${p.descricao}`, 69, 9, {bold: true, width: 172, height: 22, lineBreak: true});
+      text(`Material: ${p.material} · ${p.espessura} mm`, 94, 7.5, {width: 172, height: 20, lineBreak: true});
+      text(`${measure(p.largura)} x ${measure(p.comprimento)} x ${measure(p.espessura)} cm`, 117, 10, {bold: true, width: 172, height: 13});
+      drawSketch(doc, p);
+      text(`Chapa ${p.chapa}/${p.totalChapas} · Giro no plano: ${p.giro === null ? "sem registro original" : p.giro ? "90 graus" : "0 grau"}`, 134, 7);
+      text(`Bordas (cadastro original): ${p.bordas}`, 145, 6.7, {height: 12, lineBreak: true});
       text(`Rev. ${report.projectVersion ?? "?"} · ${report.status} · ${report.dateLabel} · ${index + 1}/${labels.length}`, 159, 6, {height: 8});
     }
     doc.end();
