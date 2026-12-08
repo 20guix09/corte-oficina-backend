@@ -1,10 +1,10 @@
 # Módulos, fitas e primeiro corte
 
-Em **Peças → Editar**, informe o **Módulo / agrupamento**, como `6293 — Bancada aberta`, e as fitas **Superior, Direita, Inferior e Esquerda**. Deixe vazio o lado sem fita. Os lados se referem à peça nas dimensões originais (X horizontal, Y vertical), antes do giro no plano.
+Em **Peças → Editar**, informe o **Módulo / agrupamento**, como `6293 — Bancada aberta`, e use o seletor visual de fitas: clique no lado **Superior, Direita, Inferior ou Esquerda** do desenho e escolha o acabamento. A lista reúne as fitas já informadas nas peças do projeto. Para um acabamento novo, escolha **+ Nova fita**, informe o nome uma vez e clique em **Aplicar nova fita**. Ele fica disponível nos demais lados; após salvar a peça, também nas outras peças do projeto. Escolha **Sem fita** para retirar uma aplicação. A seleção só é gravada ao salvar a peça; cancelar mantém o cadastro anterior. Os lados se referem à peça nas dimensões originais (X horizontal, Y vertical), antes do giro no plano.
 
 Cada acabamento distinto informado recebe uma referência B1, B2 etc. Os códigos ficam nos lados do desenho da etiqueta e a legenda identifica o acabamento. Fita e chapa podem ter cores diferentes. A referência B1/B2 é local a cada etiqueta. Estes dados são cadastrais: não alteram dimensões da peça nem descontam espessura de fita no cálculo.
 
-O XML aproveita o agrupamento descrito no item pai, quando presente. A importação não presume que o material da chapa seja a fita e não traduz automaticamente FITA_BORDA_1/2/3/4 para lados geométricos; a convenção desses campos não foi confirmada. A informação de bordas original continua preservada. Preencha os campos por lado para a legenda gráfica.
+O XML aproveita o agrupamento descrito no item pai, quando presente. A importação não presume que o material da chapa seja a fita e não traduz automaticamente FITA_BORDA_1/2/3/4 para lados geométricos; a convenção desses campos não foi confirmada. A informação de bordas original continua preservada. Selecione as fitas por lado para a legenda gráfica.
 
 Etiquetas com esses dados continuam em **100 × 60 mm**, incluindo observação e referência de giro. Os dados ficam preservados em cada revisão. Após editar a ficha, gere outra revisão do plano para imprimir as novas informações. Revisões antigas continuam com os dados anteriores.
 

@@ -70,7 +70,7 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
     minimoRetalhoComprimento: 400,
   };
   let plans = [];
-  let savedBody;
+  let savedBody, savedPiece;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, options = {}) => {
     let result;
@@ -89,6 +89,9 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
     else if (url === "/api/projetos/pr") result = { dados: project };
     else if (url === "/api/projetos/pr/preparar-chapas")
       result = { dados: [material], criadas: 0, reutilizadas: 1 };
+    else if (url === "/api/projetos/pr/pecas/p" && options.method === "PUT") {
+      savedPiece = JSON.parse(options.body); Object.assign(piece,savedPiece); result = {dados:piece};
+    }
     else if (url === "/api/projetos/pr/pecas") result = { dados: [piece] };
     else if (url === "/api/projetos/pr/planos") result = { dados: plans };
     else if (url === "/api/projetos/pr/otimizar") {
@@ -138,6 +141,20 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
     assert.equal(el('[name=observacao]').value,'Conferir <lado> & fita');
     assert.equal(el('[name=observacao]').maxLength,120);
     assert.equal(el('[name=modulo]').value,'Bancada aberta');
+    assert.equal(el('[name=fita_direita]').value,'Beige Matt');
+    el('[data-edge-side=inferior]').click();
+    el('[data-edge-finish]').value='Beige Matt';
+    el('[data-edge-finish]').dispatchEvent(new dom.window.Event('change'));
+    el('#modal-form').requestSubmit(el('#modal-form button[type=submit]'));
+    await tick();
+    assert.deepEqual(savedPiece.fitas,{superior:'Branco',direita:'Beige Matt',inferior:'Beige Matt',esquerda:''});
+    el('[data-edit-piece]').click();
+    assert.equal(el('[name=fita_inferior]').value,'Beige Matt');
+    el('[data-edge-side=direita]').click();
+    el('[data-edge-finish]').value='';
+    el('[data-edge-finish]').dispatchEvent(new dom.window.Event('change'));
+    el('#cancel-modal').click();
+    el('[data-edit-piece]').click();
     assert.equal(el('[name=fita_direita]').value,'Beige Matt');
     el('#cancel-modal').click();
     el("#optimize").click();

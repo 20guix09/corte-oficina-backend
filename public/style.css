@@ -472,3 +472,30 @@ dialog form>.muted,dialog form>p {
 .legal-page h2 {
   margin-bottom:16px
 }
+.edge-picker { min-width:0; margin:0; padding:20px; border:1px solid var(--line); border-radius:12px }
+.edge-picker legend { padding:0 8px; font-weight:750 }
+.edge-picker-layout { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:24px; align-items:center; margin:18px 0 }
+.edge-picker-diagram { display:grid; grid-template-columns:76px minmax(60px,1fr) 76px; grid-template-rows:48px minmax(96px,auto) 48px; gap:6px; min-width:0 }
+.edge-picker-face { grid-area:2/2; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:8px; padding:12px 2px; text-align:center; background:var(--surface-soft); border:1px solid var(--line); border-radius:4px }
+.edge-picker-face strong { font-size:13px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.edge-picker-face small { font-size:11px; color:var(--muted) }
+.edge-picker-side { padding:6px; font-size:12px; border:2px dashed var(--line-strong); border-radius:5px; min-width:0; overflow-wrap:anywhere; touch-action:manipulation }
+.edge-picker-side.has-band { border-style:solid; border-color:var(--primary); background:var(--primary); color:var(--on-primary) }
+.edge-picker-side[aria-pressed="true"] { outline:2px solid var(--ink); outline-offset:2px }
+.edge-picker-side:focus-visible { outline:3px solid var(--primary); outline-offset:3px }
+.edge-picker-superior { grid-area:1/2 }
+.edge-picker-direita { grid-area:2/3 }
+.edge-picker-inferior { grid-area:3/2 }
+.edge-picker-esquerda { grid-area:2/1 }
+.edge-picker-controls { display:grid; gap:12px; min-width:0 }
+.edge-picker-controls select { width:100%; min-width:0; text-overflow:ellipsis }
+.edge-picker-controls [data-edge-new]:not([hidden]) { display:grid; gap:10px }
+.edge-picker-controls output { font-size:12px; color:var(--muted); overflow-wrap:anywhere }
+.edge-picker-summary { padding:12px 0; margin:0 0 10px; border-top:1px solid var(--line); list-style:none; display:grid; grid-template-columns:1fr 1fr; gap:8px 16px; font-size:12px }
+.edge-picker-summary li { overflow-wrap:anywhere }
+@media(max-width:680px) {
+  .edge-picker { padding:12px }
+  .edge-picker-layout { grid-template-columns:minmax(0,1fr); gap:20px }
+  .edge-picker-diagram { grid-template-columns:64px minmax(54px,1fr) 64px; max-width:380px; width:100%; margin:auto }
+  .edge-picker-summary { grid-template-columns:minmax(0,1fr) }
+}
