@@ -9,6 +9,7 @@ export function labelData(report) {
     referencia: p.identificacao,
     codigo: p.codigo,
     descricao: p.descricao,
+    observacao: p.observacao || "",
     chapa: b.numero,
     totalChapas: report.boards.length,
     material: [b.nomeOperacional, b.stock.descricaoMaterial || [b.stock.fornecedor, b.stock.linha, b.stock.acabamento, b.stock.material].filter(Boolean).join(" · ")].filter(Boolean).join(" · "),
@@ -70,12 +71,19 @@ export function renderLabelsPdf(report) {
       text(`Projeto: ${report.project.nome || "Não informado"}`, 42);
       text(`Pedido: ${report.project.pedido || report.importado.pedido || "Não informado"}`, 54);
       text(`Peça ${p.codigo} · ${p.descricao}`, 69, 9, {bold: true, width: 172, height: 22, lineBreak: true});
-      text(`Material: ${p.material} · ${p.espessura} mm`, 94, 7.5, {width: 172, height: 20, lineBreak: true});
-      text(`${measure(p.largura)} x ${measure(p.comprimento)} x ${measure(p.espessura)} cm`, 117, 10, {bold: true, width: 172, height: 13});
+      text(`Material: ${p.material} · ${p.espessura} mm`, p.observacao ? 91 : 94, 7.5, {width: 172, height: p.observacao ? 18 : 20, lineBreak: true});
+      text(`${measure(p.largura)} x ${measure(p.comprimento)} x ${measure(p.espessura)} cm`, p.observacao ? 112 : 117, 10, {bold: true, width: 172, height: 13});
       drawSketch(doc, p);
-      text(`Chapa ${p.chapa}/${p.totalChapas} · Giro no plano: ${p.giro === null ? "sem registro original" : p.giro ? "90 graus" : "0 grau"}`, 134, 7);
-      text(`Bordas (cadastro original): ${p.bordas}`, 145, 6.7, {height: 12, lineBreak: true});
-      text(`Rev. ${report.projectVersion ?? "?"} · ${report.status} · ${report.dateLabel} · ${index + 1}/${labels.length}`, 159, 6, {height: 8});
+      text(`Chapa ${p.chapa}/${p.totalChapas} · Giro no plano: ${p.giro === null ? "sem registro original" : p.giro ? "90 graus" : "0 grau"}`, p.observacao ? 125 : 134, 7, {width:p.observacao ? 172 : 261});
+      text(`Bordas (cadastro original): ${p.bordas}`, p.observacao ? 135 : 145, 6.7, {height: p.observacao ? 9 : 12, lineBreak: true});
+      if(p.observacao) {
+        const note=`Obs.: ${p.observacao}`.replace(/[\r\n\t]+/g," ");
+        let size=7;
+        doc.font("Helvetica-Bold");
+        while(size>5 && doc.fontSize(size).heightOfString(note,{width:261})>18)size-=0.25;
+        text(note,145,size,{bold:true,height:18,lineBreak:true});
+      }
+      text(`Rev. ${report.projectVersion ?? "?"} · ${report.status} · ${report.dateLabel} · ${index + 1}/${labels.length}`, p.observacao ? 164 : 159, p.observacao ? 5 : 6, {height: p.observacao ? 6 : 8});
     }
     doc.end();
   });

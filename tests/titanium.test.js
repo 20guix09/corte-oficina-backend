@@ -121,6 +121,10 @@ test("API: análise é isolada por empresa, exige perfil e não modifica projeto
 });
 test("PDF das etiquetas: uma página por unidade, dimensões originais, giro e histórico preservados", async t=>{
   const {c,url,client,register,system,base}=await setup(t);
+  const initial=(await c(url+"/pecas")).body.dados[0];
+  const updated=await c(url+`/pecas/${initial.id}`,"PUT",{...initial,observacao:"Furar lado direito"});
+  assert.equal(updated.status,200);
+  assert.equal(updated.body.dados.observacao,"Furar lado direito");
   const plan=(await c(url+"/otimizar","POST",{tentativas:2})).body.dados;
   const sequenceRoute = url+`/planos/${plan.id}/sequencia`;
   const sequence = await c(sequenceRoute);
@@ -134,6 +138,8 @@ test("PDF das etiquetas: uma página por unidade, dimensões originais, giro e h
   const report=(await c(url+`/planos/${plan.id}/relatorio`)).body.dados;
   const labels=labelData(report);
   assert.equal(labels.length,3);
+  assert.ok(labels.some(p=>p.observacao==="Furar lado direito"));
+  assert.ok(plan.pecasSnapshot.some(p=>p.observacao==="Furar lado direito"));
   assert.equal(new Set(labels.map(p=>p.unidadeId)).size,3);
   const download=await c(url+`/planos/${plan.id}/etiquetas.pdf`);
   assert.equal(download.status,200);
@@ -142,7 +148,7 @@ test("PDF das etiquetas: uma página por unidade, dimensões originais, giro e h
   assert.equal((contents.match(/\/Type \/Page\b/g)||[]).length,3);
   assert.match(contents,/\/MediaBox \[0 0 283\.464567 170\.07874\]/);
   const part=(await c(url+"/pecas")).body.dados[0];
-  await c(url+`/pecas/${part.id}`,"PUT",{...part,descricao:"Novo nome",largura:100,bordas:"Nova borda"});
+  await c(url+`/pecas/${part.id}`,"PUT",{...part,descricao:"Novo nome",largura:100,bordas:"Nova borda",observacao:"Outra observação"});
   const old=(await c(url+`/planos/${plan.id}/relatorio`)).body.dados;
   assert.deepEqual(labelData(old),labels);
   assert.deepEqual((await c(sequenceRoute)).body,sequence.body);

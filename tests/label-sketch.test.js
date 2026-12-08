@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {labelData, labelSketch, renderLabelsPdf} from '../src/services/labels.js';
+import {piece} from '../src/validation.js';
 
 const report = {company:'Pontual Móveis',project:{nome:'Cozinha de demonstração',cliente:'Exemplo',pedido:'123'},importado:{},projectVersion:1,status:'Em revisão',dateLabel:'08/12/2026',boards:[{numero:1,stock:{material:'MDF',acabamento:'Branco',espessura:18},pieces:[{unitId:'a',identificacao:'AA1',codigo:'264',descricao:'Tamponamento inferior',larguraOriginal:2550,comprimentoOriginal:120,w:120,h:2550,bordas:'Não informadas'}]}]};
 
@@ -26,4 +27,19 @@ test('etiquetas com desenho continuam com uma página 100 x 60 mm por unidade e 
   assert.equal((content.match(/\/Type \/Page\b/g)||[]).length,5);
   assert.equal((content.match(/\/MediaBox \[0 0 283\.464567 170\.07874\]/g)||[]).length,5);
   assert.deepEqual(copy,before);
+});
+
+test('observação é opcional, limitada e repetida nas etiquetas de cada unidade',async()=>{
+  const input={codigo:'A',descricao:'Porta',largura:400,comprimento:600,espessura:18,quantidade:2,material:'MDF',acabamento:'Branco'};
+  assert.equal(piece(input).observacao,'');
+  assert.equal(piece({...input,observacao:'  Furar lado direito  '}).observacao,'Furar lado direito');
+  assert.throws(()=>piece({...input,observacao:'A'.repeat(121)}),/120 caracteres/);
+  assert.throws(()=>piece({...input,observacao:{}}),/120 caracteres/);
+  for(const note of ['Furar lado direito','W'.repeat(120),'Conferir a fita e a face aparente antes de furar. '.repeat(2)]) {
+    const copy=structuredClone(report);copy.boards[0].pieces[0].observacao=note;
+    copy.boards[0].pieces.push({...copy.boards[0].pieces[0],unitId:'segunda'});
+    assert.deepEqual(labelData(copy).map(p=>p.observacao),[note,note]);
+    const pdf=await renderLabelsPdf(copy);
+    assert.equal((pdf.toString('latin1').match(/\/Type \/Page\b/g)||[]).length,2,'A observação não cria folhas extras');
+  }
 });

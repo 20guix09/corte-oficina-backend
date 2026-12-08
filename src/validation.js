@@ -46,6 +46,7 @@ const metadata = (body) =>
   );
 export function piece(body) {
   object(body);
+  ensure(body.observacao === undefined || (typeof body.observacao === "string" && body.observacao.trim().length <= 120), "Observação: use até 120 caracteres.");
   ensure(body.rotacaoFixa === undefined || [0, 90].includes(body.rotacaoFixa), "Posição exigida deve ser 0 ou 90 graus.");
   if (body.idsOriginais !== undefined) ensure(Array.isArray(body.idsOriginais) && body.idsOriginais.length <= 500 &&
     body.idsOriginais.every(id => typeof id === "string" && id.trim().length > 0 && id.length <= 100),
@@ -55,6 +56,7 @@ export function piece(body) {
     ...(body.idsOriginais !== undefined ? {idsOriginais:body.idsOriginais.map(id => id.trim())} : {}),
     codigo: text(body.codigo, "Código"),
     descricao: text(body.descricao, "Descrição"),
+    observacao: (body.observacao ?? "").trim(),
     largura: number(body.largura, "Largura", 0.001),
     comprimento: number(body.comprimento, "Comprimento", 0.001),
     espessura: number(body.espessura, "Espessura", 0.001, 200),

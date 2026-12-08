@@ -59,6 +59,7 @@ export function buildReport(plan, project = {}, lines = [], company = "") {
         codigo: p.codigo || original?.codigo || letter,
         descricao: p.descricao || original?.descricao || "Peça",
         bordas: original?.bordas || "",
+        observacao: original?.observacao || "",
         larguraOriginal: original?.largura,
         comprimentoOriginal: original?.comprimento,
         letra: letter,

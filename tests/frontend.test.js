@@ -40,6 +40,7 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
       id: "p",
       codigo: "PORTA",
       descricao: "Porta teste",
+      observacao: 'Conferir <lado> & fita',
       largura: 400,
       comprimento: 300,
       quantidade: 2,
@@ -132,6 +133,10 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
     el("[data-open]").click();
     await tick();
     assert.match(el("h1").textContent, /Cozinha/);
+    el("[data-edit-piece]").click();
+    assert.equal(el('[name=observacao]').value,'Conferir <lado> & fita');
+    assert.equal(el('[name=observacao]').maxLength,120);
+    el('#cancel-modal').click();
     el("#optimize").click();
     el("#modal-form [name=tentativas]").value = "2";
     el("#modal-form").requestSubmit(el("#modal-form button[type=submit]"));
