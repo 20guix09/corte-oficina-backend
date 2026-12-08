@@ -41,6 +41,7 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
       codigo: "PORTA",
       descricao: "Porta teste",
       observacao: 'Conferir <lado> & fita',
+      modulo:'Bancada aberta',fitas:{superior:'Branco',direita:'Beige Matt'},
       largura: 400,
       comprimento: 300,
       quantidade: 2,
@@ -136,6 +137,8 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
     el("[data-edit-piece]").click();
     assert.equal(el('[name=observacao]').value,'Conferir <lado> & fita');
     assert.equal(el('[name=observacao]').maxLength,120);
+    assert.equal(el('[name=modulo]').value,'Bancada aberta');
+    assert.equal(el('[name=fita_direita]').value,'Beige Matt');
     el('#cancel-modal').click();
     el("#optimize").click();
     el("#modal-form [name=tentativas]").value = "2";
@@ -144,6 +147,9 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
     assert.match(el("h1").textContent, /Editor/);
     assert.equal(document.querySelectorAll("#board-svg rect.part").length, 2);
     assert.ok(el("#save-plan"));
+    el('#change-first-cut').click();
+    assert.ok(el('[name=primeiroCorte]'));
+    el('#cancel-modal').click();
     const svg = el("#board-svg"),
       part = el("#board-svg rect.part");
     svg.getScreenCTM = () => ({ inverse: () => ({}) });

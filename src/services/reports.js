@@ -33,6 +33,8 @@ export function snapshotPieces(lines) {
         "idsOriginais",
         "descricao",
         "observacao",
+        "modulo",
+        "fitas",
         "largura",
         "comprimento",
         "espessura",

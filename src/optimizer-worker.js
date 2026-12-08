@@ -1,9 +1,9 @@
 import {parentPort, workerData} from 'node:worker_threads';
-import {optimize,analyzeMaterials} from './engine.js';
+import {optimize,reorientBoard,analyzeMaterials} from './engine.js';
 const cancel=workerData.cancelBuffer?new Int32Array(workerData.cancelBuffer):null;
 let lastPlan=null;
 try {
-  parentPort.postMessage({type:'corte:result',result:optimize({...workerData,
+  parentPort.postMessage({type:'corte:result',result:(workerData.reorientar?reorientBoard:optimize)({...workerData,
     shouldStop:()=>Boolean(cancel&&Atomics.load(cancel,0)),
     onProgress:(progress,plan)=>{
       // Um checkpoint só contém pedidos completos já validados, nunca grupos parciais.

@@ -256,6 +256,13 @@ function pack(units, stocks, machine, trial, maxNew = Infinity, stripAxis = null
         ),
       );
     }
+    if(limits.firstAxis) {
+      for(let i=choices.length-1;i>=0;i--) if(choices[i].newStock) {
+        const c=choices[i],r=useful(c.newStock),dim=c.axis==='x'?'w':'h',other=c.axis==='x'?'y':'x';
+        const actual=Math.abs(r[dim]-c.shape[dim])>EPS?c.axis:Math.abs(r[dim==='w'?'h':'w']-c.shape[dim==='w'?'h':'w'])>EPS?other:null;
+        if(actual && actual!==limits.firstAxis)choices.splice(i,1);
+      }
+    }
     choices.sort((a, b) => compareRank(a.rank, b.rank));
     const best = choices[0];
     if (!best)
@@ -560,4 +567,30 @@ export function optimize({lines, materials, scraps, machine, attempts=80, baseli
     chapasConsolidadas:removed,planoBaseConsiderado:baseAccepted,otimoGlobalComprovado:false,
     comparacaoInicial:{antes:initial,depois:best.metrics,economiaCompra:Math.round((initial.custoChapas-best.metrics.custoChapas)*100)/100},
     criterio:analysis.precosCompletos?"custo-sobras-cortes":"chapas-sobras-cortes",precosCompletos:analysis.precosCompletos}};
+}
+
+// Recalcula só a chapa escolhida, mantendo estoque e unidades originais.
+export function reorientBoard({baselinePlan,lines,machine,materials,scraps,reorientar,attempts=80,timeLimitMs=10000,shouldStop=()=>false,onProgress=()=>{}}) {
+  ensure(baselinePlan && reorientar && ['x','y'].includes(reorientar.eixo),'Escolha a chapa e o sentido do primeiro corte.');
+  const source=baselinePlan.boards.find(b=>b.id===reorientar.chapa);
+  ensure(source,'Chapa não encontrada no plano.',404);
+  const ids=new Set(source.pieces.map(p=>p.unitId));
+  const units=expandPieces(lines).filter(p=>ids.has(p.unitId));
+  let best=null,tried=0;const start=Date.now(),deadline=start+Math.max(100,Math.min(30000,timeLimitMs));
+  for(let trial=0;trial<Math.min(attempts,256)&&Date.now()<deadline;trial++) {
+    if(shouldStop())break;
+    tried++;
+    try {
+      const packed=pack(units,[source.stock],machine,trial,source.stock.source==='material'?1:Infinity,trial%3===0?null:reorientar.eixo,{firstAxis:reorientar.eixo,stop:()=>shouldStop()||Date.now()>=deadline});
+      ensure(packed.boards.length===1,'A nova direção não coube nesta chapa.');
+      const board={...packed.boards[0],id:source.id,primeiroCorte:reorientar.eixo};
+      const candidate=validatePlan({machine,boards:baselinePlan.boards.map(b=>b.id===source.id?board:b)},lines,{improveCuts:false});
+      if(comparePlans(candidate,best,knownPrices(materials))<0) {
+        best=candidate;
+        onProgress({stage:'Conferindo a nova direção da chapa',tentativas:trial+1,tempoMs:Date.now()-start,metrics:best.metrics},best);
+      }
+    }catch{}
+  }
+  ensure(best,'Não foi encontrado encaixe válido nesta chapa com esse primeiro corte. O plano anterior foi preservado.',422);
+  return {...best,analysis:analyzeMaterials(best,lines,materials,scraps),search:{metodo:'Reorganização da chapa com primeiro corte escolhido.',tentativas:tried,tempoMs:Date.now()-start,interrompido:shouldStop(),limiteTempoAtingido:Date.now()>=deadline,otimoGlobalComprovado:false}};
 }

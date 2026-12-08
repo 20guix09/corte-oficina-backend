@@ -51,7 +51,11 @@ export function piece(body) {
   if (body.idsOriginais !== undefined) ensure(Array.isArray(body.idsOriginais) && body.idsOriginais.length <= 500 &&
     body.idsOriginais.every(id => typeof id === "string" && id.trim().length > 0 && id.length <= 100),
     "Identificadores individuais do XML inválidos.");
+  const optional=(value,name,max)=>{ensure(value===undefined || (typeof value==='string'&&value.trim().length<=max),`${name}: use até ${max} caracteres.`);return (value??'').trim();};
+  const fitas=body.fitas===undefined?{}:object(body.fitas);
   return {
+    modulo:optional(body.modulo,'Módulo',100),
+    fitas:Object.fromEntries(['superior','direita','inferior','esquerda'].map(side=>[side,optional(fitas[side],'Fita '+side,40)])),
     ...metadata(body),
     ...(body.idsOriginais !== undefined ? {idsOriginais:body.idsOriginais.map(id => id.trim())} : {}),
     codigo: text(body.codigo, "Código"),

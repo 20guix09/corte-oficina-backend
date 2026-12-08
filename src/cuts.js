@@ -25,6 +25,7 @@ export function cuttingTree(
   kerf,
   maxPhases,
   maxCut = Infinity,
+  firstAxis = null,
 ) {
   let budget = 12000;
   const deadline = Date.now() + 300;
@@ -43,6 +44,7 @@ export function cuttingTree(
     }
     const candidates = [];
     for (const axis of ["x", "y"]) {
+      if(last===null && firstAxis && axis!==firstAxis)continue;
       const dim = axis === "x" ? "w" : "h";
       const next = nextPhase(last, phase, axis);
       if (next > maxPhases || (axis === "x" ? block.h : block.w) > maxCut + EPS)
@@ -331,7 +333,9 @@ export function validatePlan(plan, lines, { improveCuts = true } = {}) {
           )),
       "Um corte ultrapassa o comprimento máximo configurado.",
     );
-    const witness = verifyCutTree(
+    const firstAxis=board.primeiroCorte;
+    ensure(firstAxis===undefined || firstAxis===null || ["x","y"].includes(firstAxis),"Sentido do primeiro corte inválido.");
+    const witness = (firstAxis && board.tree?.tipo==="corte" && board.tree.eixo!==firstAxis)?null:verifyCutTree(
       board.tree,
       region,
       board.pieces,
@@ -345,6 +349,7 @@ export function validatePlan(plan, lines, { improveCuts = true } = {}) {
             plan.machine.serra,
             plan.machine.fases,
             plan.machine.corteMaximo,
+            firstAxis,
           )
         : null;
     const tree = preferredTree(witness, rebuilt, plan.machine);

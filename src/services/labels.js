@@ -1,3 +1,4 @@
+import {edgeLegend} from "../../public/piece-details.js";
 import PDFDocument from "pdfkit";
 import { measure } from "../../public/report.js";
 import { ensure } from "../errors.js";
@@ -10,6 +11,8 @@ export function labelData(report) {
     codigo: p.codigo,
     descricao: p.descricao,
     observacao: p.observacao || "",
+    modulo: p.modulo || "",
+    fitas: p.fitas || {},
     chapa: b.numero,
     totalChapas: report.boards.length,
     material: [b.nomeOperacional, b.stock.descricaoMaterial || [b.stock.fornecedor, b.stock.linha, b.stock.acabamento, b.stock.material].filter(Boolean).join(" · ")].filter(Boolean).join(" · "),
@@ -34,10 +37,16 @@ export function labelSketch(largura, comprimento) {
   return { x: 207 + (64 - w) / 2, y: 79 + (40 - h) / 2, w, h };
 }
 
-function drawSketch(doc, p) {
+function drawSketch(doc, p, rich=false) {
   const {x, y, w, h} = labelSketch(p.largura, p.comprimento);
-  doc.save().strokeColor("#222222").fillColor("#222222").lineWidth(0.7);
+  doc.save().translate(0,rich?-25:0).strokeColor("#222222").fillColor("#222222").lineWidth(0.7);
   doc.rect(x, y, w, h).stroke();
+  if(rich) {
+    const {sides}=edgeLegend(p.fitas);
+    doc.font('Helvetica-Bold').fontSize(5);
+    for(const [side,px,py,width] of [['superior',x,y-7,w],['inferior',x,y+h+1,w],['esquerda',x+2,y+h/2-3,10],['direita',x+w+1,y+h/2-3,10]])
+      if(sides[side])doc.text(sides[side],px,py,{width:Math.max(10,width),height:7,align:'center',lineBreak:false});
+  }
   doc.font("Helvetica-Bold").fontSize(7.5)
     .text(`${measure(p.largura)} cm`, 205, 66, {width: 68, height: 10, align: "center", lineBreak: false});
   doc.moveTo(x, y - 3).lineTo(x, 77).moveTo(x + w, y - 3).lineTo(x + w, 77).stroke();
@@ -68,8 +77,29 @@ export function renderLabelsPdf(report) {
       doc.font("Helvetica-Bold").fontSize(11).text(p.referencia, 213, 10, {width: 59, height: 14, align: "right", lineBreak: false, ellipsis: true});
       doc.moveTo(11, 25).lineTo(272, 25).lineWidth(0.5).strokeColor("#a2b3bc").stroke();
       text(`Cliente: ${report.project.cliente || report.importado.cliente || "Não informado"}`, 30);
-      text(`Projeto: ${report.project.nome || "Não informado"}`, 42);
-      text(`Pedido: ${report.project.pedido || report.importado.pedido || "Não informado"}`, 54);
+      const rich=p.modulo || Object.values(p.fitas).some(Boolean);
+      text(`Projeto: ${report.project.nome || "Não informado"}${rich?` · Pedido: ${report.project.pedido || report.importado.pedido || "—"}`:""}`, 42,rich?7:8,{width:rich?172:261});
+      if(!rich)text(`Pedido: ${report.project.pedido || report.importado.pedido || "Não informado"}`,54);
+
+      if(p.modulo || Object.values(p.fitas).some(Boolean)) {
+        text(`Módulo: ${p.modulo || "Não informado"}`,65,7,{width:172,height:9});
+        text(`Peça ${p.codigo} · ${p.descricao}`,52,8,{bold:true,width:172,height:13,lineBreak:true});
+        // Módulo ocupa a linha abaixo da descrição, ao lado do desenho.
+        text(`Material: ${p.material} · ${p.espessura} mm`,76,7,{width:172,height:13,lineBreak:true});
+        text(`${measure(p.largura)} x ${measure(p.comprimento)} x ${measure(p.espessura)} cm`,90,9,{bold:true,width:172,height:12});
+        drawSketch(doc,p,true);
+        text(`Chapa ${p.chapa}/${p.totalChapas} · Giro no plano: ${p.giro ? "90 graus" : p.giro===null?"sem registro":"0 grau"}`,103,6,{width:172,height:8});
+        const legend=edgeLegend(p.fitas);
+        if(legend.names.length) legend.names.forEach((edge,i)=>text(`${edge.codigo}: ${edge.nome}`,112+i*8,6.5,{height:8}));
+        else text(`Bordas (cadastro original): ${p.bordas}`,112,6.5,{height:27,lineBreak:true});
+        if(p.observacao) {
+          const note=`Obs.: ${p.observacao}`.replace(/[\r\n\t]+/g,' ');let size=7;
+          doc.font('Helvetica-Bold');while(size>5&&doc.fontSize(size).heightOfString(note,{width:261})>18)size-=0.25;
+          text(note,145,size,{bold:true,height:18,lineBreak:true});
+        }
+        text(`Rev. ${report.projectVersion ?? "?"} · ${report.status} · ${report.dateLabel} · ${index+1}/${labels.length}`,164,5,{height:6});
+        continue;
+      }
       text(`Peça ${p.codigo} · ${p.descricao}`, 69, 9, {bold: true, width: 172, height: 22, lineBreak: true});
       text(`Material: ${p.material} · ${p.espessura} mm`, p.observacao ? 91 : 94, 7.5, {width: 172, height: p.observacao ? 18 : 20, lineBreak: true});
       text(`${measure(p.largura)} x ${measure(p.comprimento)} x ${measure(p.espessura)} cm`, p.observacao ? 112 : 117, 10, {bold: true, width: 172, height: 13});

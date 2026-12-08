@@ -866,3 +866,26 @@ test("pacote de conferência exige sessão, isola empresa e recusa revisão desa
   await a(url+"/pecas","POST",{...piece,codigo:"Nova"});
   assert.equal((await a(endpoint)).status,409);
 });
+
+test('módulo e fitas persistem; primeiro corte cria outra revisão e respeita a direção',async t=>{
+ const {client}=await start(t),a=client();await register(a);const {url}=await prepare(a);
+ const part=(await a(url+'/pecas')).body.dados[0];
+ const fitas={superior:'Carvalho Hanover',direita:'Branco',inferior:'Carvalho Hanover',esquerda:''};
+ const updated=await a(url+`/pecas/${part.id}`,'PUT',{...part,modulo:'Bancada aberta',fitas});
+ assert.equal(updated.status,200);assert.deepEqual(updated.body.dados.fitas,fitas);
+ const base=(await a(url+'/otimizar','POST',{tentativas:8})).body.dados;
+ for(const eixo of ['x','y']){
+  const r=await a(url+'/otimizar','POST',{tentativas:16,segundoPlano:true,planoBaseId:base.id,reorientar:{chapa:base.boards[0].id,eixo}});
+  assert.equal(r.status,202,JSON.stringify(r.body));
+  const done=await pollJob(a,url+'/otimizacoes/'+r.body.tarefa,j=>j.status!=='calculando');
+  assert.equal(done.status,'concluido',done.erro);
+  const plan=(await a(url+'/planos')).body.dados.find(p=>p.id===done.planoId);
+  assert.notEqual(plan.id,base.id);assert.equal(plan.boards[0].tree.eixo,eixo);
+  assert.equal(plan.pecasSnapshot[0].modulo,'Bancada aberta');
+  assert.deepEqual(plan.pecasSnapshot[0].fitas,fitas);
+  assert.equal((await a(url+`/planos/${plan.id}/etiquetas.pdf`)).status,200);
+ }
+ const unchanged=(await a(url+'/planos')).body.dados.find(p=>p.id===base.id);
+ assert.deepEqual(unchanged.boards,base.boards);
+ assert.equal((await a(url+'/otimizar','POST',{planoBaseId:base.id,reorientar:{chapa:base.boards[0].id,eixo:'diagonal'}})).status,400);
+});

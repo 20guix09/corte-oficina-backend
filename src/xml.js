@@ -37,11 +37,11 @@ export function parsePromobDocument(source) {
     "Use a Listagem de Chapas do Promob em milímetros.",
   );
   const pieces = [];
-  function walk(item, depth = 0) {
+  function walk(item, depth = 0, module = "") {
     ensure(depth < 30, "XML excede o limite de agrupamento.");
     const children = array(item.ITEMS?.ITEM);
     if (children.length) {
-      children.forEach((child) => walk(child, depth + 1));
+      children.forEach((child) => walk(child, depth + 1, String(item.DESCRIPTION || module).slice(0,100)));
       return;
     }
     const refs = item.REFERENCES || {},
@@ -55,6 +55,7 @@ export function parsePromobDocument(source) {
             .split(";").map(id => id.trim()).filter(Boolean),
         } : {}),
         descricao: item.DESCRIPTION,
+        modulo: module,
         largura: decimal(item.WIDTH),
         comprimento: decimal(item.DEPTH),
         espessura: decimal(ref("THICKNESS") || item.HEIGHT),

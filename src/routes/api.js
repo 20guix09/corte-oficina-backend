@@ -677,12 +677,20 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
         baselinePlans.push(baselinePlan);
       }
     }
+    if(req.body.reorientar!==undefined) {
+      v.object(req.body.reorientar);
+      ensure(req.body.planoBaseId && baselinePlans.length===1,'Gere um plano atual antes de alterar o primeiro corte.',409);
+      ensure(['x','y'].includes(req.body.reorientar.eixo),'Sentido do primeiro corte inválido.');
+      ensure(!candidates[0].retalhosRegistrados,'Plano já produzido. Não é possível recalcular esta chapa.',409);
+      req.body.reorientar={chapa:v.text(req.body.reorientar.chapa,'Chapa',100),eixo:req.body.reorientar.eixo};
+    }
     const modes={rapido:{timeLimitMs:3000,attempts:80},equilibrado:{timeLimitMs:10000,attempts:256},aprofundado:{timeLimitMs:30000,attempts:1600}};
     const mode=req.body.modo ?? "equilibrado";
     ensure(Object.hasOwn(modes,mode),"Modo de busca inválido.");
     const input = {
       ...modes[mode],mode,
       baselinePlan,baselinePlans,
+      reorientar:req.body.reorientar,
       lines: (await lines(req)),
       materials: (await store.list(companyId, "material")),
       scraps: calculationScraps,
@@ -859,6 +867,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
         id: b.id,
         stock: { ...stock, source: b.source },
         tree: original.boards.find((previous) => previous.id === b.id)?.tree,
+        primeiroCorte:original.boards.find(previous=>previous.id===b.id)?.primeiroCorte,
         pieces: b.pieces.map((p) => ({
           unitId: p.unitId,
           x: p.x,
