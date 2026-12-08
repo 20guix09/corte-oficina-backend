@@ -85,6 +85,49 @@ async function prepare(c) {
     url: "/api/projetos/" + p.id,
   };
 }
+async function pollJob(client,url,until,timeout=10000) {
+  const deadline=Date.now()+timeout;
+  while(Date.now()<deadline) {
+    const r=await client(url);assert.equal(r.status,200);
+    if(until(r.body))return r.body;
+    await new Promise(r=>setTimeout(r,15));
+  }
+  assert.fail('Tarefa não respondeu dentro do prazo');
+}
+test('busca em segundo plano isola tarefas e parar preserva pedido completo',async t=>{
+  const {client}=await start(t),a=client(),b=client(),guest=client();
+  await register(a);await register(b,'other-job@example.test');
+  const {url}=await prepare(a);
+  await a(url+'/pecas','POST',{...piece,codigo:'B',quantidade:120});
+  const started=await a(url+'/otimizar','POST',{segundoPlano:true,modo:'aprofundado'});
+  assert.equal(started.status,202);
+  const job=url+'/otimizacoes/'+started.body.tarefa;
+  assert.equal((await b(job)).status,404);
+  assert.equal((await b(job+'/parar','POST',{})).status,404);
+  assert.equal((await guest(job)).status,401);
+  assert.equal((await a(url+'/otimizar','POST',{})).status,409);
+  await pollJob(a,job,j=>Boolean(j.progresso?.metrics));
+  assert.equal((await a(job+'/parar','POST',{})).status,200);
+  const done=await pollJob(a,job,j=>j.status!=='calculando');
+  assert.equal(done.status,'concluido',done.erro);
+  const plan=(await a(url+'/planos')).body.dados.find(p=>p.id===done.planoId);
+  assert.equal(plan.boards.flatMap(b=>b.pieces).length,123);
+  assert.equal(plan.search.interrompido,true);
+  assert.equal(plan.status,'revisao');
+});
+test('tarefa não salva plano se peças forem alteradas durante o cálculo',async t=>{
+  const {client}=await start(t),a=client();await register(a);
+  const {url}=await prepare(a);
+  await a(url+'/pecas','POST',{...piece,quantidade:120});
+  const started=await a(url+'/otimizar','POST',{segundoPlano:true,modo:'aprofundado'});
+  assert.equal(started.status,202);const job=url+'/otimizacoes/'+started.body.tarefa;
+  await a(url+'/pecas','POST',{...piece,codigo:'ADICIONADA'});
+  await pollJob(a,job,j=>Boolean(j.progresso?.metrics));
+  await a(job+'/parar','POST',{});
+  const done=await pollJob(a,job,j=>j.status!=='calculando');
+  assert.equal(done.status,'erro');assert.match(done.erro,/Peças alteradas/);
+  assert.equal((await a(url+'/planos')).body.dados.length,0);
+});
 test("login, isolamento de empresas e perfis de consulta", async (t) => {
   const { client } = await start(t),
     a = client(),

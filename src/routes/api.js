@@ -519,22 +519,35 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
       .set("Set-Cookie", sessionCookie("", secureCookie))
       .json({ mensagem: "Senha alterada. Entre novamente." });
   });
-  const busy = new Set(),
-    workers = new Set();
-  function calculate(input) {
+  const busy = new Set(), workers = new Set(), jobs = new Map();
+  function jobFor(req) {
+    const job=jobs.get(req.params.jobId);
+    ensure(job && job.companyId===company(req) && job.projectId===req.params.id,"Cálculo não encontrado. Consulte o histórico do projeto.",404);
+    return job;
+  }
+  app.get("/api/projetos/:id/otimizacoes/:jobId",async(req,res)=>{
+    const job=jobFor(req);
+    res.json({id:job.id,status:job.status,progresso:job.progress,planoId:job.planId,erro:job.error});
+  });
+  app.post("/api/projetos/:id/otimizacoes/:jobId/parar",edit,async(req,res)=>{
+    const job=jobFor(req);
+    if(job.status==="calculando") {Atomics.store(job.cancel,0,1);job.cancelRequested=true;}
+    res.json({status:job.status,interrupcaoSolicitada:Boolean(job.cancelRequested)});
+  });
+  function calculate(input, job = null) {
     return new Promise((resolve, reject) => {
+      if(workers.size>=2) return reject(new ApiError(429,"O servidor já está calculando outros planos. Tente novamente em instantes."));
       const worker = new Worker(
         new URL("../optimizer-worker.js", import.meta.url),
-        { workerData: input },
+        { workerData: {...input,cancelBuffer:job?.cancel.buffer} },
       );
       workers.add(worker);
-      let settled = false;
+      let settled = false, checkpoint=null;
       const timer = setTimeout(() => {
         worker.terminate();
-        finish(
-          new ApiError(408, "Tempo de cálculo excedido. Reduza o projeto."),
-        );
-      }, 15000);
+        if(checkpoint) finish(null,{...checkpoint,search:{...checkpoint.search,limiteTempoAtingido:true,interrompido:Boolean(job?.cancelRequested)}});
+        else finish(new ApiError(408,"Tempo de cálculo excedido antes de encontrar um plano completo. Tente a busca aprofundada."));
+      }, (input.timeLimitMs || 10000)+5000);
       function finish(error, result) {
         if (settled) return;
         settled = true;
@@ -545,7 +558,10 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
       worker.on("message", (message) => {
         // --watch também envia watch:import/watch:require por este canal.
         // Somente mensagens do nosso protocolo concluem uma otimização.
-        if (message?.type === "corte:error") {
+        if(message?.type === "corte:progress") {
+          if(message.result?.boards?.length) checkpoint=message.result;
+          if(job) job.progress=message.progress;
+        } else if (message?.type === "corte:error") {
           finish(
             new ApiError(
               422,
@@ -603,6 +619,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
       409,
     );
     busy.add(companyId);
+    let handedOff=false;
     try {
     (await store.transaction(async () => (await ensureCatalog(store, companyId, (await lines(req))))));
     const machine = (await store.list(companyId, "machine"))[0];
@@ -634,7 +651,8 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
         reusableScrap(s) ? { ...s, status: "disponivel" } : s,
       );
     let baselinePlan = null;
-    for (const candidate of candidates) {
+    const baselinePlans=[];
+    for (const candidate of candidates.slice(0,20)) {
       if (
         candidate.projectVersion !== current.versao ||
         !Array.isArray(candidate.boards) ||
@@ -656,18 +674,23 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
       });
       if (boards.every(Boolean)) {
         baselinePlan = { ...candidate, boards };
-        break;
+        baselinePlans.push(baselinePlan);
       }
     }
+    const modes={rapido:{timeLimitMs:3000,attempts:80},equilibrado:{timeLimitMs:10000,attempts:256},aprofundado:{timeLimitMs:30000,attempts:1600}};
+    const mode=req.body.modo ?? "equilibrado";
+    ensure(Object.hasOwn(modes,mode),"Modo de busca inválido.");
     const input = {
-      baselinePlan,
+      ...modes[mode],mode,
+      baselinePlan,baselinePlans,
       lines: (await lines(req)),
       materials: (await store.list(companyId, "material")),
       scraps: calculationScraps,
       machine,
-      attempts: v.integer(req.body.tentativas ?? 80, "Tentativas", 1, 200),
+      attempts: v.integer(req.body.tentativas ?? modes[mode].attempts, "Tentativas", 1, 2000),
     };
-      const result = await calculate(input);
+    const run = async (job=null) => {
+      const result = await calculate(input,job);
       const record = await store.transaction(async () => {
       (await writable(req));
       ensure(
@@ -705,11 +728,21 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
         current.id,
       ));
       }, companyId);
-      res.status(201).json({
-        dados: presentPlan(record, current, (await lines(req)), req.user.company),
-      });
+      return presentPlan(record,current,(await lines(req)),req.user.company);
+    };
+    if(req.body.segundoPlano===true) {
+      for(const [id,j] of jobs) if(j.finishedAt && Date.now()-j.finishedAt>3600000)jobs.delete(id);
+      // Limita memória sem remover cálculos ativos.
+      if(jobs.size>=100) for(const [id,j] of jobs) {if(j.finishedAt){jobs.delete(id);break;}}
+      const job={id:randomUUID(),companyId,projectId:req.params.id,status:"calculando",cancel:new Int32Array(new SharedArrayBuffer(4)),progress:{stage:"Preparando o primeiro plano completo",tentativas:0}};
+      jobs.set(job.id,job);handedOff=true;
+      job.promise=run(job).then(record=>{job.planId=record.id;job.status="concluido";job.progress={...job.progress,metrics:record.metrics};})
+        .catch(error=>{job.status="erro";job.error=error instanceof ApiError?error.message:"Não foi possível concluir o cálculo. Tente novamente.";})
+        .finally(()=>{job.finishedAt=Date.now();busy.delete(companyId);});
+      res.status(202).json({tarefa:job.id,status:job.status});
+    } else res.status(201).json({dados:await run()});
     } finally {
-      busy.delete(companyId);
+      if(!handedOff)busy.delete(companyId);
     }
   });
   app.post("/api/projetos/:id/planos/manual", edit, async (req, res) => {
@@ -1142,5 +1175,5 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
     }));
     res.status(201).json({ dados: result });
   });
-  return { close: () => Promise.all([...workers].map((w) => w.terminate())) };
+  return { close: async () => { await Promise.all([...workers].map(w=>w.terminate())); await Promise.all([...jobs.values()].map(j=>j.promise)); jobs.clear(); } };
 }
