@@ -28,6 +28,15 @@ import { buildCutSequence, sequenceCsv } from "../services/cut-sequence.js";
 import { buildJobPackage } from "../services/job-package.js";
 import { validatePlan, analyzeMaterials } from "../engine.js";
 
+// Repete a conferência a partir da árvore antes de persistir, inclusive após cancelamento.
+function auditGeometry(plan,lines){
+  const seq=buildCutSequence({...plan,pecasSnapshot:lines});
+  const count=seq.boards.reduce((n,b)=>n+b.unidades.length,0);
+  ensure(seq.geometriaValidada && count===lines.reduce((n,p)=>n+p.quantidade,0),
+    "Divergência na segunda conferência de peças e cortes.",409);
+  plan.conferencia={geometria:true,unidades:count,chapas:seq.boards.length,
+    avisos:[...new Set(seq.pendencias.map(p=>p.codigo))]};
+}
 export function registerApi(app, store, { secureCookie, appOrigin, providers, registrationToken = "", installationCompanyId = "", installationName = "Pontual" }) {
   app = transactionalRoutes(app, store);
   async function loginSession(res, userId, remember = false) {
@@ -396,7 +405,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
         const profile = (await store.list(company(req), "machine"))[0]?.perfilCadastros;
         for (const p of pieces) {
           if (p.giroOrigem === "manual") continue;
-          const fixedFlag = profile === "pontual" && ["Y", "N"].includes(String(p.orientacaoXml || "").trim().toUpperCase());
+          const fixedFlag = (profile === "pontual" || p.giroOrigem==="xml") && ["Y", "N"].includes(String(p.orientacaoXml || "").trim().toUpperCase());
           const legacyWhite = p.giroOrigem === undefined && p.orientacaoXml && !p.giroPermitido && catalog.mapping.get(materialKey(p))?.giroPadrao === true;
           if (!fixedFlag && !legacyWhite) continue;
           const orientation = importOrientation(p, catalog.mapping.get(materialKey(p)), profile);
@@ -435,15 +444,28 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
         "Retalho reservado ou utilizado. Libere o plano antes.",
         409,
       );
-      res.json({
-        dados: (await store.update(
-          company(req),
-          kind,
-          old.id,
-          { ...old, ...validate(req.body) },
-          req.body.versao,
-        )),
-      });
+      const next={...old,...validate({...old,...req.body})};
+      if(kind==="material"){
+        const all=await store.list(company(req),kind);
+        const linked=all.filter(m=>m.referenciaPrecoId===old.id);
+        const ref=req.body.referenciaPrecoId??old.referenciaPrecoId;
+        if(linked.length){
+          ensure(!ref && materialKey(old)===materialKey(next) &&
+            old.comprimento===next.comprimento && old.largura===next.largura,
+            "Esta referência fornece preços a outros cadastros. Desvincule-os antes de mudar o material ou formato.",409);
+          for(const m of linked)if(m.custo!==next.custo)
+            await store.update(company(req),kind,m.id,{...m,custo:next.custo},m.versao);
+        }
+        if(ref){
+          const source=all.find(m=>m.id===ref);
+          ensure(source && source.id!==old.id && !source.referenciaPrecoId && source.classificacao &&
+            !next.classificacao && source.material===next.material && source.espessura===next.espessura,
+            "Escolha uma referência de mesmo material e espessura.",409);
+          ensure(next.custo===source.custo,"O preço de referência mudou. Atualize a página.",409);
+          next.referenciaPrecoId=source.id;
+        }else delete next.referenciaPrecoId;
+      }
+      res.json({dados:await store.update(company(req),kind,old.id,next,req.body.versao)});
     });
     app.delete(`/api/${path}/:resourceId`, edit, async (req, res) => {
       const old = (await store.get(company(req), kind, req.params.resourceId));
@@ -452,6 +474,8 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
         "Retalho reservado ou utilizado.",
         409,
       );
+      if(kind==="material")ensure(!(await store.list(company(req),kind)).some(m=>m.referenciaPrecoId===old.id),
+        "Esta chapa fornece preços a outros cadastros. Desvincule-os antes de excluir.",409);
       (await store.remove(company(req), kind, old.id, Number(req.query.versao)));
       res.status(204).end();
     });
@@ -623,6 +647,18 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
     try {
     (await store.transaction(async () => (await ensureCatalog(store, companyId, (await lines(req))))));
     const machine = (await store.list(companyId, "machine"))[0];
+    const currentLines=await lines(req);
+    for(const p of currentLines){
+      if(p.giroOrigem==="manual")continue;
+      const flag=String(p.orientacaoXml||"").trim().toUpperCase();
+      if(!["","NONE","N","Y"].includes(flag))
+        throw new ApiError(409,"Confirme a orientação da peça "+p.codigo+" em Editar peça. O XML trouxe um código desconhecido.");
+      if(["Y","N"].includes(flag)){
+        const orientation=importOrientation(p,null,machine.perfilCadastros);
+        ensure((p.rotacaoFixa??0)===orientation.rotacaoFixa&&!p.giroPermitido,
+          "Reabra o projeto para atualizar a orientação das peças conforme as regras de corte.",409);
+      }
+    }
     const projectPlans = (await store.list(companyId, "plan", req.params.id)),
       reusableReservations = new Set(
         projectPlans.filter((p) => !p.retalhosRegistrados).map((p) => p.id),
@@ -691,7 +727,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
       ...modes[mode],mode,
       baselinePlan,baselinePlans,
       reorientar:req.body.reorientar,
-      lines: (await lines(req)),
+      lines: currentLines,
       materials: (await store.list(companyId, "material")),
       scraps: calculationScraps,
       machine,
@@ -699,6 +735,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
     };
     const run = async (job=null) => {
       const result = await calculate(input,job);
+      auditGeometry(result,input.lines);
       const record = await store.transaction(async () => {
       (await writable(req));
       ensure(
@@ -790,6 +827,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
       };
     })));
     const checked = validatePlan({ boards, machine }, (await lines(req)));
+    auditGeometry(checked,await lines(req));
     checked.analysis = analyzeMaterials(
       checked,
       (await lines(req)),
@@ -879,6 +917,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
     });
     const checked = validatePlan({ ...original, boards }, (await lines(req)));
     // Indicadores e pesquisa de uma revisão automática não descrevem posições manuais novas.
+    auditGeometry(checked,await lines(req));
     checked.analysis = analyzeMaterials(checked, (await lines(req)), materials, scraps);
     checked.search = {
       metodo: "Revisão manual validada no servidor.",
@@ -937,6 +976,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
         );
       }
     const checked = validatePlan(record, (await lines(req)));
+    auditGeometry(checked,await lines(req));
     const result = (await store.transaction(async () => {
       for (const other of (await store.list(company(req), "plan", req.params.id)))
         if (other.id !== record.id && other.status === "aprovado") {
@@ -1140,6 +1180,7 @@ export function registerApi(app, store, { secureCookie, appOrigin, providers, re
               (await store.create(company(req), "scrap", {
                 fornecedor: b.stock.fornecedor || "",
                 linha: b.stock.linha || "",
+                classificacao:b.stock.classificacao || "",
                 descricaoMaterial: b.stock.descricaoMaterial || "",
                 codigoMaterial: b.stock.codigoMaterial || "",
                 material: b.stock.material,

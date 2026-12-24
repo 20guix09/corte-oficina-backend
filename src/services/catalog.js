@@ -13,6 +13,7 @@ const dimension = (value, fallback) => {
 export async function ensureCatalog(store, company, lines) {
   const catalog = (await store.list(company, "material")),
     mapping = new Map();
+  let defaultWidth;
   let created = 0,
     reused = 0;
   for (const p of lines) {
@@ -40,6 +41,7 @@ export async function ensureCatalog(store, company, lines) {
         ));
       reused++;
     } else {
+      if(!defaultWidth)defaultWidth=(await store.list(company,"machine"))[0]?.perfilCadastros==="pontual"?1850:DEFAULT_SHEET.largura;
       stock = (await store.create(company, "material", {
         ...material({
           material: p.material,
@@ -47,13 +49,14 @@ export async function ensureCatalog(store, company, lines) {
           espessura: p.espessura,
           fornecedor: p.fornecedor,
           linha: p.linha,
+          classificacao:p.classificacao,
           descricaoMaterial: p.descricaoMaterial,
           codigoMaterial: p.codigoMaterial,
           comprimento: dimension(
             p.chapaXml?.comprimento,
             DEFAULT_SHEET.comprimento,
           ),
-          largura: dimension(p.chapaXml?.largura, DEFAULT_SHEET.largura),
+          largura: dimension(p.chapaXml?.largura, defaultWidth),
           custo: 0,
           refilos: { ...DEFAULT_SHEET.refilos },
           giroPadrao: whiteRotationRule(p),
@@ -80,7 +83,7 @@ export function needsCatalogPreparation(pieces, materials, machine, produced = f
     if (!stock || stock.giroPadrao === undefined ||
         ["fornecedor","linha","descricaoMaterial","codigoMaterial"].some(k => !stock[k] && p[k])) return true;
     if (produced || p.giroOrigem === "manual") return false;
-    const fixedFlag = machine?.perfilCadastros === "pontual" && ["Y","N"].includes(String(p.orientacaoXml || "").trim().toUpperCase());
+    const fixedFlag = (machine?.perfilCadastros === "pontual" || p.giroOrigem==="xml") && ["Y","N"].includes(String(p.orientacaoXml || "").trim().toUpperCase());
     const legacyWhite = p.giroOrigem === undefined && p.orientacaoXml && !p.giroPermitido && stock.giroPadrao === true;
     if (!fixedFlag && !legacyWhite) return false;
     const orientation = importOrientation(p,stock,machine?.perfilCadastros);

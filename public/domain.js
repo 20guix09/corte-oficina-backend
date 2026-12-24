@@ -12,6 +12,7 @@ export const materialKey = (p) =>
     Number(p.espessura),
     normalize(p.fornecedor),
     normalize(p.linha),
+    ...(p.classificacao ? [normalize(p.classificacao)] : []),
   ]);
 export const whiteRotationRule = (p) =>
   normalize(p.acabamento) === "branco" &&

@@ -158,8 +158,7 @@ test("telas de projeto e editor: selecionar, mover, desfazer e salvar revisão",
     assert.equal(el('[name=fita_direita]').value,'Beige Matt');
     el('#cancel-modal').click();
     el("#optimize").click();
-    el("#modal-form [name=tentativas]").value = "2";
-    el("#modal-form").requestSubmit(el("#modal-form button[type=submit]"));
+    assert.equal(el("#optimize").textContent,"Gerar plano de corte");
     await tick();
     assert.match(el("h1").textContent, /Editor/);
     assert.equal(document.querySelectorAll("#board-svg rect.part").length, 2);

@@ -1,13 +1,33 @@
 const escape = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+export function planCost(plan){
+  if(!plan.metrics)return '—';
+  const verified=plan.analysis?.precosCompletos ??
+    (plan.boards?.length && plan.boards.every(b=>b.stock?.source==='scrap'||b.stock?.custo>0));
+  return verified?money(plan.metrics.custoChapas):'Falta preço';
+}
 export function optimizationSummary(plan) {
   const a=plan.analysis,s=plan.search;
-  if(!s?.tentativas || !a || typeof a.precosCompletos!=='boolean')return '';
-  const proof = !a.precosCompletos ? 'Existem chapas sem preço informado. Nesses materiais, a busca priorizou a quantidade de chapas. Cadastre os custos para comparar a economia em reais.' : a.menorCustoComprovado ?
-    `Menor custo de compra comprovado para os materiais, sobras e preços deste cálculo: ${money(a.custoChapas)}. Isso não comprova as melhores sobras nem a melhor sequência.` :
-    `Melhor custo encontrado: ${money(a.custoChapas)}. Limite inferior teórico: ${money(a.limiteInferiorCusto)}. Ainda pode haver um plano melhor; o limite não garante um encaixe executável.`;
-  const c=s.comparacaoInicial;
-  return `<section class="card optimization-summary no-print"><h2>Resultado da busca</h2><p>${escape(proof)}</p><p class="muted">${s.tentativas} alternativas · ${s.reorganizacoes||0} reconstruções de grupos de chapas · ${(s.tempoMs/1000).toFixed(1).replace('.',',')} s${s.interrompido?' · Busca interrompida; melhor plano completo preservado':s.limiteTempoAtingido?' · Limite de tempo atingido':''}.</p>${c?`<p>Primeiro plano completo: ${c.antes.chapasNovas} chapa(s) nova(s). Resultado: ${c.depois.chapasNovas} chapa(s). ${a.precosCompletos?`Redução de compra nesta busca: <strong>${money(Math.max(0,c.economiaCompra))}</strong>.`:''}</p>`:''}</section>`;
+  if(!a||typeof a.precosCompletos!=='boolean')return '';
+  const missing=(a.grupos||[]).filter(g=>!g.precosCompletos);
+  const proof=!a.precosCompletos ?
+    'Faltam preços para calcular a compra total. Nos materiais sem preço completo, o sistema prioriza menos chapas novas.' :
+    a.menorCustoComprovado ? 'Menor custo de compra comprovado para os preços e o estoque usados. Isso não comprova as melhores sobras nem a melhor sequência.' :
+    'Compra estimada com os preços deste cálculo. Pode existir uma opção mais barata.';
+  const c=s?.comparacaoInicial;
+  const delta=c?c.antes.chapasNovas-c.depois.chapasNovas:0;
+  const status=a.minimoChapasComprovado?'Mínimo de chapas comprovado':s?.tentativas?'Melhor plano encontrado':'Plano conferido';
+  const rows=(a.grupos||[]).map(g=>`<tr><td>${escape([g.material,g.acabamento,g.espessura+' mm',g.fornecedor,g.classificacao].filter(Boolean).join(' · '))}</td><td>${g.chapasNovas}</td><td>${g.sobrasUsadas}</td><td>${g.precosCompletos?money(g.custoChapas):'Falta preço'}</td></tr>`).join('');
+  const comparison=c?`<p>Primeira tentativa da busca · ${c.antes.chapasNovas} novas. Plano selecionado · ${c.depois.chapasNovas} novas. <strong>${Math.abs(delta)} a ${delta<0?'mais':'menos'}${a.precosCompletos?' · '+money(c.economiaCompra)+' de economia estimada':''}</strong></p>`:'';
+  const confirmed=plan.conferencia?.geometria?`<p>${plan.conferencia.unidades} peças conferidas · Medidas, posição, distância da serra e sequência de corte verificadas no sistema.</p>`:'';
+  return `<section class="card optimization-summary no-print"><h2>${status}</h2>
+    ${confirmed}<p>${proof}</p>${comparison}
+    ${missing.length?'<p>Complete os preços em Chapas e materiais para recalcular a compra.</p>':''}
+    <details><summary>Relatório de economia do pedido</summary>
+    <div class="table-wrap"><table><thead><tr><th>Material</th><th>Novas</th><th>Sobras usadas</th><th>Compra prevista</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p>Compra estimada · ${planCost(plan)}. Considera apenas chapas novas. A diferença é calculada sobre a primeira tentativa desta busca, sem comparação com compras realizadas ou com o Promob.</p>
+    ${s?.tentativas?`<small>${s.tentativas} tentativas · ${((s.tempoMs||0)/1000).toFixed(1).replace('.',',')} s${s.interrompido?' · Busca interrompida':s.limiteTempoAtingido?' · Tempo de busca encerrado':''}</small>`:''}
+    </details></section>`;
 }
 export async function awaitOptimization(api,url,initial,{onProgress=()=>{},onReady=()=>{},wait=ms=>new Promise(r=>setTimeout(r,ms))}={}) {
   if(initial.dados)return initial.dados; // Compatibilidade com servidores anteriores.

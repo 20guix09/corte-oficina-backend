@@ -1,3 +1,5 @@
+import { compactBands } from "./bands.js";
+import { projectionBound } from "./bounds.js";
 import { cents, knownPrices, purchaseCost, comparePlans } from "./optimization-objective.js";
 import { pieceShapes } from "../public/domain.js";
 import { ensure } from "./errors.js";
@@ -123,7 +125,7 @@ function candidatesFor(board, slot, index, p, machine, trial, newStock = null, s
         const priceMode = Math.floor(trial / 8) % 3;
         const value = priceMode === 0 ? cents(newStock.custo) : priceMode === 1 ? cents(newStock.custo) / area(useful(newStock)) : 0;
         rank.splice(1, 0, value);
-      } else rank.splice(1, 0, 0);
+      } else rank.splice(1, 0, newStock?.source==="material" && trial%3===0 ? Number.MAX_SAFE_INTEGER : 0);
       result.push({ board, slot, index, newStock, shape, free, rank, axis });
     }
   return result;
@@ -388,7 +390,8 @@ function consolidate(plan, lines, machine, deadline, costKnown, stop = () => fal
   }
   return { plan: best, removed };
 }
-export function analyzeMaterials(plan, lines, materials, scraps = []) {
+export function analyzeMaterials(plan, lines, materials, scraps = [], strengthen=false) {
+  const end=Date.now()+500;
   const groups = new Map();
   for (const p of lines) {
     const key = groupKey(p);
@@ -416,7 +419,7 @@ export function analyzeMaterials(plan, lines, materials, scraps = []) {
       ),
       capacity = Math.max(0, ...stocks.map((s) => area(useful(s)))),
       scrapArea = available.reduce((n, s) => n + area(useful(s)), 0),
-      lower =
+      areaLower =
         capacity > 0
           ? Math.max(0, Math.ceil((totalArea - scrapArea - EPS) / capacity))
           : 0,
@@ -427,7 +430,11 @@ export function analyzeMaterials(plan, lines, materials, scraps = []) {
           Math.min(r.w, r.h) >= plan.machine.minimoRetalhoLargura &&
           Math.max(r.w, r.h) >= plan.machine.minimoRetalhoComprimento,
       );
-    const priced = knownPrices(stocks);
+    const lower=strengthen && !available.length
+      ? projectionBound(g.lines,stocks,plan.machine.serra,areaLower,newSheets,()=>Date.now()>=end)
+      : areaLower;
+    ensure(lower<=newSheets,"Confira o estoque e as medidas. O plano diverge do mínimo calculado.");
+    const priced = stocks.length>0 && knownPrices(stocks);
     const cost = boards.filter(b=>b.stock.source==="material").reduce((n,b)=>n+cents(b.stock.custo),0);
     const validStocks = stocks.filter(s=>area(useful(s))>0);
     // Relaxação por área: permite encaixe perfeito e uso integral das sobras, portanto é otimista.
@@ -445,6 +452,7 @@ export function analyzeMaterials(plan, lines, materials, scraps = []) {
       acabamento: g.sample.acabamento,
       fornecedor: g.sample.fornecedor || "",
       linha: g.sample.linha || "",
+      classificacao:g.sample.classificacao || "",
       espessura: g.sample.espessura,
       unidades: g.lines.reduce((n, p) => n + p.quantidade, 0),
       chapasNovas: newSheets,
@@ -452,6 +460,7 @@ export function analyzeMaterials(plan, lines, materials, scraps = []) {
       chapas: boards.map((b) => b.id),
       areaPecas: totalArea,
       areaUtilPorChapa: capacity,
+      limitePorArea:areaLower,
       limiteInferiorChapasNovas: lower,
       minimoChapasComprovado: newSheets === lower,
       maiorSobra: Math.max(0, ...usefulRemnants.map(area)),
@@ -532,12 +541,27 @@ export function optimize({lines, materials, scraps, machine, attempts=80, baseli
   }
   const assemble=()=>validatePlan({machine,boards:entries.flatMap(g=>g.best.boards).map((b,i)=>({...b,id:`chapa-${i+1}`}))},lines,{improveCuts:false});
   let best=assemble(),initial=structuredClone(best.metrics);
-  const progress=stage=>onProgress({stage,tentativas:tried,reorganizacoes:rebuilt,melhorias:improvements,tempoMs:Date.now()-started,metrics:best.metrics},best);
+  const progress=stage=>onProgress({stage,precosCompletos:entries.every(g=>g.costKnown),tentativas:tried,reorganizacoes:rebuilt,melhorias:improvements,tempoMs:Date.now()-started,metrics:best.metrics},best);
   progress("Buscando alternativas");
   const accept=(g,candidate)=> {
     if(!candidate || !better(candidate,g.best,g.costKnown,g.pool))return false;
     g.best=candidate;best=assemble();improvements++;progress("Melhor plano atualizado");return true;
   };
+  // Tenta eliminar a última chapa reconstruindo o grupo inteiro.
+  // Limita o trabalho extra para ainda explorar as ordenações convencionais.
+  const compactUntil=Math.min(deadline,Date.now()+Math.min(650,timeLimitMs/4));
+  const compactStop=()=>stop()||Date.now()>=compactUntil;
+  for(const g of entries){
+    if(compactStop())break;
+    if(g.best.boards.length<2 || !g.best.metrics.chapasNovas)continue;
+    for(const stock of g.pool){
+      if(compactStop())break;
+      if(g.costKnown && stock.source==="material" && cents(stock.custo)>purchaseCost(g.best))continue;
+      const candidate=compactBands(g.units,stock,g.lines,machine,compactStop);
+      if(candidate){tried++;rebuilt++;const before=g.best.metrics.chapasNovas;
+        if(accept(g,candidate))removed+=Math.max(0,before-g.best.metrics.chapasNovas);}
+    }
+  }
   // Percorre os materiais em rodadas: nenhum grupo consome sozinho todo o prazo.
   for(let trial=0;trial<attempts && !stop();trial++) for(const g of entries) {
     if(stop())break;
@@ -559,7 +583,7 @@ export function optimize({lines, materials, scraps, machine, attempts=80, baseli
     }
     if(tried%32===0)progress("Reorganizando peças e comparando planos");
   }
-  const analysis=analyzeMaterials(best,lines,materials,scraps);
+  const analysis=analyzeMaterials(best,lines,materials,scraps,!shouldStop());
   return {...best,analysis,search:{tentativas:tried,tentativasPorMaterial:attempts,alternativasPorFaixas:strips,
     reorganizacoes:rebuilt,melhorias:improvements,tempoMs:Date.now()-started,limiteTempoMs:timeLimitMs,modo:mode,
     interrompido:shouldStop(),limiteTempoAtingido:Date.now()>=deadline,

@@ -141,7 +141,6 @@ test("fluxo real: abrir, sair e reabrir, montar manualmente e otimizar com chapa
     el("[data-open]").click();
     await wait(() => el("#optimize"));
     el("#optimize").click();
-    el("#modal-form").requestSubmit(el("#modal-form button[type=submit]"));
     await wait(() => el("#report-preview"));
     assert.equal(el("#download-pdf").disabled, false);
     el("[data-nav=maquina]").click();

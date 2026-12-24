@@ -889,3 +889,29 @@ test('módulo e fitas persistem; primeiro corte cria outra revisão e respeita a
  assert.deepEqual(unchanged.boards,base.boards);
  assert.equal((await a(url+'/otimizar','POST',{planoBaseId:base.id,reorientar:{chapa:base.boards[0].id,eixo:'diagonal'}})).status,400);
 });
+
+test("tabela de referência mantém classes separadas e atualiza só o preço associado",async t=>{
+  const {client}=await start(t),c=client();await register(c);
+  const project=(await c("/api/projetos","POST",{nome:"Teste de vínculo"})).body.dados;
+  const url="/api/projetos/"+project.id;
+  await c(url+"/pecas","POST",piece);
+  const [m]=(await c("/api/materiais")).body.dados;
+  const add=async (classificacao,custo)=> (await c("/api/materiais","POST",
+    {...material,largura:1910,acabamento:"Neutro",classificacao,custo})).body.dados;
+  const source=await add("Primeira",345);
+  await add("LD",111);
+  const updated=await c("/api/materiais/"+m.id,"PUT",{...m,custo:345,referenciaPrecoId:source.id});
+  assert.equal(updated.status,200);
+  assert.equal(updated.body.dados.largura,m.largura);
+  const result=await c("/api/materiais/"+source.id,"PUT",{...source,custo:347});
+  assert.equal(result.status,200);
+  const plan=(await c(url+"/otimizar","POST",{tentativas:2})).body.dados;
+  assert.equal(plan.conferencia.unidades,3);
+  assert.equal(plan.conferencia.geometria,true);
+  assert.equal(plan.metrics.custoChapas,347);
+  assert.equal(plan.boards[0].stock.id,m.id);
+  assert.equal((await c("/api/materiais/"+source.id+"?versao=2","DELETE")).status,409);
+  const up=await c("/api/materiais/"+m.id,"PUT",{...updated.body.dados,versao:3,referenciaPrecoId:"",custo:0});
+  assert.equal(up.status,200);
+  assert.equal(up.body.dados.referenciaPrecoId,undefined);
+});

@@ -127,7 +127,7 @@ test("relatório navega entre espessuras, zoom preserva peças e reotimização 
     assert.match(el(".material-analysis").textContent, /18 mm/);
     assert.match(el(".success-note").textContent, /mínimo de 2/);
     el("#refine-plan").click();
-    el("#modal-form [name=tentativas]").value = "2";
+    el("#modal-form [name=modo]").value = "rapido";
     el("#modal-form").requestSubmit(el("#modal-form button[type=submit]"));
     await wait(() => !el("#modal").open && el("#report-next"));
     const history = (

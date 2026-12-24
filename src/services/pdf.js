@@ -88,7 +88,7 @@ export function renderPlanPdf(report) {
           "Dimensão",
           `${measure(b.stock.comprimento)} x ${measure(b.stock.largura)} x ${measure(b.stock.espessura)} cm`,
         ],
-        ["Fornecedor", b.stock.fornecedor || "Não informado no XML"],
+        ["Fornecedor", [b.stock.fornecedor,b.stock.classificacao].filter(Boolean).join(" · ") || "Não informado no XML"],
         ["Material", b.stock.material],
         ["Acabamento", b.stock.acabamento],
         [
@@ -227,6 +227,13 @@ export function renderPlanPdf(report) {
         align: "center",
       });
       doc.restore();
+      const a=report.analysis, delta=report.search?.comparacaoInicial;
+      if(a){
+        const reais=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+        const price=a.precosCompletos?'Compra estimada '+reais(a.custoChapas):'Compra sem total (faltam preços)';
+        const gain=delta&&a.precosCompletos?' | Economia sobre a primeira tentativa '+reais(delta.economiaCompra):'';
+        text('Pedido | '+a.chapasNovas+' novas | '+report.metrics.retalhosUsados+' sobras usadas | '+price+gain+' | '+(a.minimoChapasComprovado?'Mínimo de chapas comprovado':'Mínimo de chapas em aberto'),24,578,730,7);
+      }
       text(
         "Coloridas: peças. Brancas: sobras. Cinza: refilos.",
         24,

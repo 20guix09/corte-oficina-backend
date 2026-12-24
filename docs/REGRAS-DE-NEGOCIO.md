@@ -10,7 +10,7 @@
 8. Cada corte atravessa completamente o bloco atual. Ele não pode atravessar uma peça. Depois, os blocos resultantes podem ser cortados separadamente.
 9. A fase aumenta quando o eixo muda ao longo de um ramo de cortes. O número total de cortes pode ser maior que o número de fases.
 10. A extensão passante de cada corte não pode superar o alcance configurado.
-11. A busca compara cada grupo compatível separadamente: menos chapas novas, depois menos chapas físicas, maior sobra útil, área útil total de sobras e por fim menos cortes. O custo é informativo; tipos de chapa com preços diferentes não são comparados por um objetivo financeiro completo.
+11. Com preços completos, a busca minimiza o custo de compra de cada grupo compatível. Se falta preço, a quantidade de chapas novas tem prioridade e, em caso de empate, o sistema prefere chapas cotadas. Material, padrão, espessura, fornecedor, linha e classificação ficam separados.
 12. Retalhos úteis precisam atender aos dois mínimos cadastrados, considerando lado menor e lado maior. Área e retalhos vêm da árvore de corte, não de uma diferença de porcentagem.
 13. O mesmo retalho físico não pode ser usado duas vezes. A busca considera disponíveis e reservas não produzidas do próprio pedido; a reserva só muda quando o plano é aprovado. Reservas de outros pedidos ficam excluídas.
 14. Aprovar uma alternativa revoga a aprovação das outras alternativas do mesmo projeto. Retalhos reservados em outro projeto não podem ser aprovados novamente.

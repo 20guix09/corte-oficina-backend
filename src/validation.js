@@ -37,13 +37,15 @@ export function bool(value, fallback = false) {
   ensure(typeof value === "boolean", "Use true ou false para giroPermitido.");
   return value;
 }
-const metadata = (body) =>
-  Object.fromEntries(
+const metadata = (body) => {
+  ensure(["","Primeira","PD","LD"].includes(body.classificacao ?? ""),"Classificação inválida.");
+  return {classificacao:body.classificacao ?? "",...Object.fromEntries(
     ["fornecedor", "linha", "descricaoMaterial", "codigoMaterial"].map((k) => [
       k,
       typeof body[k] === "string" ? body[k].trim().slice(0, 200) : "",
     ]),
-  );
+  )};
+};
 export function piece(body) {
   object(body);
   ensure(body.observacao === undefined || (typeof body.observacao === "string" && body.observacao.trim().length <= 120), "Observação: use até 120 caracteres.");

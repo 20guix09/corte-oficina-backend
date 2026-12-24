@@ -15,7 +15,7 @@ export function labelData(report) {
     fitas: p.fitas || {},
     chapa: b.numero,
     totalChapas: report.boards.length,
-    material: [b.nomeOperacional, b.stock.descricaoMaterial || [b.stock.fornecedor, b.stock.linha, b.stock.acabamento, b.stock.material].filter(Boolean).join(" · ")].filter(Boolean).join(" · "),
+    material: [b.stock.classificacao,b.nomeOperacional, b.stock.descricaoMaterial || [b.stock.fornecedor, b.stock.linha, b.stock.acabamento, b.stock.material].filter(Boolean).join(" · ")].filter(Boolean).join(" · "),
     espessura: b.stock.espessura,
     largura: p.larguraOriginal || p.w,
     comprimento: p.comprimentoOriginal || p.h,

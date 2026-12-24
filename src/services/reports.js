@@ -43,6 +43,7 @@ export function snapshotPieces(lines) {
         "acabamento",
         "fornecedor",
         "linha",
+        "classificacao",
         "giroPermitido",
         "rotacaoFixa",
         "giroOrigem",

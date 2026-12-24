@@ -1,6 +1,6 @@
 # Busca de planos de corte
 
-Na tela do projeto, **Otimizar automaticamente** oferece busca rápida (até 3 s), equilibrada (até 10 s) e aprofundada (até 30 s). O prazo limita a busca; preparação, comunicação e gravação podem acrescentar tempo. A busca pode terminar antes do prazo. **Parar busca** mantém o melhor pedido completo encontrado. Se ainda não existir um pedido completo, a tarefa termina sem salvar um plano parcial.
+Na tela do projeto, **Gerar plano de corte** inicia o cálculo equilibrado em um clique. **Mais opções → Ajustar tempo de busca** oferece busca rápida (até 3 s), equilibrada (até 10 s) e aprofundada (até 30 s). O prazo limita a busca; preparação, comunicação e gravação podem acrescentar tempo. A busca pode terminar antes do prazo. **Parar busca** mantém o melhor pedido completo encontrado. Se ainda não existir um pedido completo, a tarefa termina sem salvar um plano parcial.
 
 ## Objetivo e comparação
 
@@ -12,7 +12,13 @@ Custos de mão de obra, tempo da máquina, frete e valorização comercial dos r
 
 A busca alterna ordenações determinísticas e aleatórias reproduzíveis, orientações permitidas, faixas X/Y, escolha de formatos por preço ou preço por área, transferência para espaços existentes e reconstrução de grupos de duas a quatro chapas. Cada solução aceita é conferida quanto às unidades, posições, refilos, serra, veio e árvore de cortes passantes. O plano anterior compatível é usado como ponto de partida; até vinte revisões recentes são consideradas quando nenhuma base específica é selecionada.
 
+O sistema também agrupa tiras longas e tenta aproveitar o espaço lateral de várias tiras em conjunto. Testa os dois eixos sem liberar giros. Antes de salvar, confere novamente a árvore de cortes das peças e o balanço de áreas. A sequência permanece restrita à conferência geométrica.
+
 ## O que pode ser comprovado
+
+Além do limite por área, o cálculo automático pode comprovar um mínimo por incompatibilidade de dimensões. Para grupos sem sobras e com posições fixas, soma a largura da serra a cada dimensão de peça e de chapa. Uma mochila inteira por eixo limita a soma de pesos de peças em linha. No corte passante, somam-se as capacidades necessárias no eixo de separação e toma-se o máximo no outro. Assim, o produto dos limites por eixo comporta a soma dos produtos de pesos das peças de uma chapa. O sistema testa pesos inteiros, sempre verificando a capacidade antes de usá-los. Ao alcançar o limite de tempo ou tamanho, mantém o melhor limite já demonstrado.
+
+O relatório por pedido identifica os itens sem cotação, as sobras consumidas e a diferença para a primeira tentativa completa da própria busca. O valor estimado exclui mão de obra, transporte e custos de operação. Preços de referência associados alteram os próximos cálculos, preservando a revisão e as dimensões originais.
 
 O painel distingue **melhor custo encontrado** de **menor custo de compra comprovado**. A prova ocorre somente quando o custo encontrado coincide com um limite inferior matemático: relaxação por área útil, estoque disponível, menor preço e menor preço por área. Esse limite admite encaixe perfeito; normalmente não é alcançável. Não representa uma sugestão de corte.
 

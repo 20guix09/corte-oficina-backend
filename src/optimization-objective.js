@@ -14,11 +14,16 @@ function largestRemaining(plan,stocks) {
 }
 export function comparePlans(a,b,costKnown=true,stocks=[]) {
   if(!b) return -1;
-  const x=a.metrics,y=b.metrics;
   const hasScraps=stocks.some(s=>s.source==='scrap');
   const remaining=plan=>hasScraps?[-netRemnantArea(plan),-largestRemaining(plan,stocks)]:[-largestRemaining(plan,stocks),-netRemnantArea(plan)];
-  const ax=[costKnown?purchaseCost(a):x.chapasNovas,...remaining(a),x.cortes,a.boards.length,x.chapasNovas];
-  const bx=[costKnown?purchaseCost(b):y.chapasNovas,...remaining(b),y.cortes,b.boards.length,y.chapasNovas];
+  // Em empate de quantidade, não tratar preço ausente como compra gratuita.
+  const rank=plan=>{
+    const m=plan.metrics;
+    const unknown=plan.boards.filter(b=>b.stock.source==="material" && !(b.stock.custo>0)).length;
+    return [costKnown?purchaseCost(plan):m.chapasNovas,unknown,unknown?0:purchaseCost(plan),
+      ...remaining(plan),m.cortes,plan.boards.length,m.chapasNovas];
+  };
+  const ax=rank(a),bx=rank(b);
   for(let i=0;i<ax.length;i++) if(Math.abs(ax[i]-bx[i])>1e-6) return ax[i]-bx[i];
   return 0;
 }
